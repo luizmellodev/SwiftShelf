@@ -1,5 +1,5 @@
 title: "Shrinking Tab Bar"
-description: "A custom bottom tab bar that condenses into a floating capsule with smaller icons and no labels while you scroll down, and springs back when you scroll up or reach the top. Direction detection uses a hysteresis threshold, so it never flickers."
+description: "A floating Liquid Glass tab bar that shrinks in place as you scroll down, getting shorter and narrower with labels folding away, while every tab stays tappable. It tracks the scroll continuously, grows back as you scroll up and springs to the nearest size when the scroll settles."
 author: "Luiz Mello"
 github-username: "luizmellodev"
 tags:

@@ -64,13 +64,6 @@ function validateImage(imagePath) {
       warnings.push(`Height ${height}px is not ideal (recommended: 1000-3000px)`);
     }
 
-    const stats = fs.statSync(imagePath);
-    const sizeKB = Math.round(stats.size / 1024);
-    
-    if (stats.size > 512000) {
-      errors.push(`File size ${sizeKB}KB exceeds limit (max 500KB)`);
-    }
-
     return {
       isValid: errors.length === 0,
       errors,

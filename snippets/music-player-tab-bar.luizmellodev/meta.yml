@@ -1,5 +1,5 @@
 title: "Music Player with Tab Bar"
-description: "A music-app shell with a custom tab bar and a mini player docked above it that grows into a full-screen player, the artwork swelling continuously from the thumbnail while the background takes on its colors. Drag the player down and it shrinks back into the mini player under your finger."
+description: "A music-app shell with a Liquid Glass tab bar and mini player: scroll down and the bar minimizes to a circle while the mini player docks inline beside it, Apple Music style. Tap the mini player and the artwork grows continuously into a full-screen player; drag down to shrink it back."
 author: "Luiz Mello"
 github-username: "luizmellodev"
 tags:

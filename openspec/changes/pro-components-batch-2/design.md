@@ -29,6 +29,7 @@
 7. **Work in parallel batches by category.** Categories are independent files, so each can be built by a separate subagent. The menu file and the capture simulator are shared, so menu edits are merged at the end and captures run sequentially on the one simulator.
 
 ## Risks / Trade-offs
+- ["New" is computed at build time] → the site is statically generated, so the badge clears on the first deploy after its 30-day window, not on the exact day. Acceptable for a library that deploys often.
 
 - [27 components is a lot of surface; quality may drop toward the end] → Build in category batches, review each batch in the simulator against the "favourites" bar before moving on, and cut weak ones rather than ship them.
 - [Demo videos over 200KB for busy animations such as particles and mesh] → Use the existing shrink/convert pipeline (CRF, 400px wide, shorter clip). Simplify the capture moment if needed.
@@ -40,4 +41,3 @@
 
 - Should Magnetic Dock and Notification Stack be retired from the site and app? The user called them low-value. This doesn't affect the new work and can be decided after the wave ships.
 
-- ["New" is computed at build time] → the site is statically generated, so the badge clears on the first deploy after its 30-day window, not on the exact day. Acceptable for a library that deploys often.

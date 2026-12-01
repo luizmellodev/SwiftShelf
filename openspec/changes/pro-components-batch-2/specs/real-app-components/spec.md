@@ -173,15 +173,19 @@ The library SHALL provide a long-press reaction bar over a message. Reactions sc
 - **THEN** the hovered reaction magnifies during the drag and the released one attaches to the message
 
 ### Requirement: Music Player with Tab Bar
-The library SHALL provide a music-app shell: a custom tab bar with a mini player docked above it that expands into a full-screen player, the artwork growing continuously from the mini player into place, and collapses back by dragging down.
+The library SHALL provide a music-app shell: a custom tab bar with a mini player docked above it (or inline beside the minimized tab bar while scrolling down) that expands into a full-screen player, the artwork growing continuously from the mini player into place, and collapses back by dragging down.
 
 #### Scenario: Expand and collapse
 - **WHEN** the user taps the mini player, then drags the full player down
-- **THEN** the artwork grows into the full layout and shrinks back into the mini player above the tab bar
+- **THEN** the artwork grows into the full layout and shrinks back into the mini player in its current dock
 
 #### Scenario: Switch tabs
 - **WHEN** the user taps another tab
 - **THEN** the selection indicator moves with animation and the mini player stays docked
+
+#### Scenario: Scroll docks the mini player inline
+- **WHEN** the user scrolls the tab content down, then back up
+- **THEN** the tab bar minimizes to a single glass circle and the mini player docks beside it in the same row, then both return to the resting layout; expanding from the docked state grows the artwork from the inline mini player
 
 ### Requirement: Album Artwork Scroll Morph
 The library SHALL provide an album or playlist header whose large artwork shrinks continuously as the list scrolls and lands as a small thumbnail in the top bar, reversing when scrolled back.

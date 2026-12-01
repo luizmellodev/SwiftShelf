@@ -1,0 +1,8 @@
+title: "Custom Pull to Refresh"
+description: "A scroll view with a hand-made refresh indicator: a liquid droplet that stretches and fills as you pull, flips its arrow with a haptic past the threshold, then spins while your async refresh runs. When the work finishes it shows a check, plays a success haptic, springs closed, and the new rows slide in."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - list
+  - loading
+  - gesture

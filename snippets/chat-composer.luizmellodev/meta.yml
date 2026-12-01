@@ -1,0 +1,8 @@
+title: "Chat Composer"
+description: "A messaging thread with a composer that grows with your text and a send button that morphs in only when there's something to send. On send, the text flies out of the field into a new bubble whose tail forms as it lands, then a typing indicator bounces and the reply pops in."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - input
+  - animation
+  - interaction

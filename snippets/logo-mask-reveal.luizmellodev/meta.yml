@@ -1,0 +1,8 @@
+title: "Logo Mask Reveal"
+description: "A launch splash where your logo tile springs in on a brand-colored screen and its symbol draws on. The tile then dips and scales up as a mask, revealing the app through it until it passes the screen edges."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - screen
+  - transition
+  - animation

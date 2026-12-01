@@ -9,14 +9,15 @@ SwiftShelf has 50 snippets. The ones people love are the "wow" pieces that look 
 
 ## What Changes
 
-- Add **27 new components**, grouped by the real-app moment they serve. Each ships as a site snippet (`snippet.swift`, `meta.yml`, `screenshot.png`, `demo.mp4`) and as a demo in the iOS showcase app.
+- Add **33 new components**, grouped by the real-app moment they serve. Each ships as a site snippet (`snippet.swift`, `meta.yml`, `screenshot.png`, `demo.mp4`) and as a demo in the iOS showcase app.
   - **Onboarding (3):** Liquid Onboarding Pager, What's New Sheet, Permission Cards.
   - **Splash (3):** Logo Mask Reveal, Particle Assemble Splash, Mesh Wordmark Intro.
   - **Profile (3):** Avatar Photo Picker (animated photo swap), Stretchy Profile Header, Inline Edit Profile.
   - **Feed (4):** Story Viewer, Masonry Zoom Grid, Reels Pager, Post Card (double-tap like, image carousel).
   - **Auth (3):** Morphing Login / Sign Up, Passcode Lock, Password Strength Field.
   - **Commerce (3):** Fly-to-Cart, Payment Success, Order Tracker.
-  - **System and Navigation (6):** Expanding Search Bar, Morphing Bottom Sheet, Reaction Picker, Mini-to-Full Player, Custom Pull to Refresh, Animated Empty States.
+  - **System and Navigation (8):** Expanding Search Bar, Morphing Bottom Sheet, Reaction Picker, Music Player with Tab Bar (mini player expanding to full screen), Album Artwork Scroll Morph, Shrinking Tab Bar, Custom Pull to Refresh, Animated Empty States.
+  - **Inspired by Apple apps (4):** Chat Composer, Lyrics Scroller, Pinch Photo Grid, Now Playing Island.
   - **Data, built on Swift Charts only (2):** Spending Dashboard (donut + bars with selection), Health Trend Chart (scrub + range switch).
 - **Fix the Hero Expand Card close.** The card must shrink back into its exact place in the feed, with no jump when the navigation bar returns and no leftover white panel.
 - **Add new showcase menu categories** (Onboarding, Splash, Profile, Feed, Auth, Commerce) alongside the existing ones, with no "Pro" labelling.
@@ -34,7 +35,7 @@ SwiftShelf has 50 snippets. The ones people love are the "wow" pieces that look 
 
 ## Impact
 
-- **Site repo (`SwiftShelf/`, git):** 27 new `snippets/<id>.luizmellodev/` folders, plus an updated `hero-expand-card` snippet and demo. No site code changes are needed, because snippets are discovered from folders at build time.
+- **Site repo (`SwiftShelf/`, git):** 33 new `snippets/<id>.luizmellodev/` folders, plus an updated `hero-expand-card` snippet and demo. No site code changes are needed, because snippets are discovered from folders at build time.
 - **Showcase app (`../swiftshelf-app/`, not under git):** new `Snippets/*.swift` files, demo wrappers, and `ShowcaseMenu.swift` categories. These edits sit outside this repo, so they stay local.
 - **Assets:** screenshots must be ≤500KB and videos ≤200KB, ≤5s, ≤500px wide, captured on the dedicated "SwiftShelf Capture" simulator.
 - **Dependencies:** none added. SwiftUI, Swift Charts and PhotosUI are system frameworks.

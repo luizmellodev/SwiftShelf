@@ -1,0 +1,8 @@
+title: "Liquid Onboarding Pager"
+description: "A paging onboarding whose background blob morphs shape and blends color in proportion to your swipe, with a gooey page indicator that slides along. Each SF Symbol illustration assembles with staggered springs as its page settles, and the button morphs into Get started on the last page."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - screen
+  - gesture
+  - animation

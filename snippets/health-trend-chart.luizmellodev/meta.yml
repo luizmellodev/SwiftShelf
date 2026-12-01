@@ -1,0 +1,8 @@
+title: "Health Trend Chart"
+description: "A Health-style resting heart rate card with a smooth line over a gradient area, built with Swift Charts. Drag to scrub: a rule and point snap to each reading with a value bubble and a haptic tick, and the Week, Month and Year switch regrows the line into the new data while the axis relabels."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - chart
+  - graph
+  - interactive

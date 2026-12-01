@@ -1,0 +1,8 @@
+title: "Morphing Login / Sign Up"
+description: "One auth card that morphs between Log in and Sign up: a sliding segmented header, Name and Confirm fields that grow in and out, and a title and button that morph glyph by glyph. Invalid submits shake the card and highlight the field with an error haptic, while valid ones squeeze the button into a spinner and land on a checkmark."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - auth
+  - form
+  - animation

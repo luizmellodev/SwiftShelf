@@ -1,0 +1,8 @@
+title: "Passcode Lock"
+description: "A lock screen with an app glyph, six filling dots and a numeric keypad with pressed-state circles, Face ID and delete keys. A wrong code shakes the dots red with an error haptic, and the right one pulls the dots into a checkmark and slides the screen up to reveal your content."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - auth
+  - screen
+  - interaction

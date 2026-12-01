@@ -1,0 +1,8 @@
+title: "Music Player with Tab Bar"
+description: "A music-app shell with a custom tab bar and a mini player docked above it that grows into a full-screen player, the artwork swelling continuously from the thumbnail while the background takes on its colors. Drag the player down and it shrinks back into the mini player under your finger."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - player
+  - tab
+  - transition

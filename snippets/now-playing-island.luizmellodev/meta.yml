@@ -1,0 +1,8 @@
+title: "Now Playing Island"
+description: "A compact black pill near the top of the screen with tiny artwork and a live waveform. Tap it and it springs open into a large rounded panel with artwork, a scrubber and controls, and a tap outside springs it closed."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - player
+  - overlay
+  - animation

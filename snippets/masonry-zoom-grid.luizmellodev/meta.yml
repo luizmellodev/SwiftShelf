@@ -1,0 +1,8 @@
+title: "Masonry Zoom Grid"
+description: "A Pinterest-style two-column masonry grid of varied-height cards that balances its columns automatically. Tapping a card zooms its detail out of it with the native iOS 18 zoom transition, complete with a morphing Save button and related pins that zoom open too."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - grid
+  - card
+  - transition

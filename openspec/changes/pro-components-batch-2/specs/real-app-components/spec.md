@@ -172,12 +172,58 @@ The library SHALL provide a long-press reaction bar over a message. Reactions sc
 - **WHEN** the user long-presses a message, drags across reactions and releases on one
 - **THEN** the hovered reaction magnifies during the drag and the released one attaches to the message
 
-### Requirement: Mini to Full Player
-The library SHALL provide a mini player bar that expands into a full-screen player with the artwork growing continuously into place, and collapses back by dragging down.
+### Requirement: Music Player with Tab Bar
+The library SHALL provide a music-app shell: a custom tab bar with a mini player docked above it that expands into a full-screen player, the artwork growing continuously from the mini player into place, and collapses back by dragging down.
 
 #### Scenario: Expand and collapse
 - **WHEN** the user taps the mini player, then drags the full player down
-- **THEN** the artwork grows into the full layout and shrinks back into the bar
+- **THEN** the artwork grows into the full layout and shrinks back into the mini player above the tab bar
+
+#### Scenario: Switch tabs
+- **WHEN** the user taps another tab
+- **THEN** the selection indicator moves with animation and the mini player stays docked
+
+### Requirement: Album Artwork Scroll Morph
+The library SHALL provide an album or playlist header whose large artwork shrinks continuously as the list scrolls and lands as a small thumbnail in the top bar, reversing when scrolled back.
+
+#### Scenario: Scroll the list
+- **WHEN** the user scrolls the track list up
+- **THEN** the artwork shrinks and moves in proportion to the scroll until it rests as the top bar thumbnail
+
+### Requirement: Shrinking Tab Bar
+The library SHALL provide a tab bar that compacts while the user scrolls content down (smaller height, labels hidden) and restores when they scroll up or reach the top.
+
+#### Scenario: Scroll down then up
+- **WHEN** the user scrolls the content down, then up
+- **THEN** the tab bar compacts with animation, then returns to full size
+
+### Requirement: Chat Composer
+The library SHALL provide a chat screen whose input grows with its text and whose send button morphs in when there is text. A sent message travels from the input into the thread as a bubble, and a typing indicator animates for the reply.
+
+#### Scenario: Send a message
+- **WHEN** the user types text and taps send
+- **THEN** the text moves from the composer into a new bubble at the bottom of the thread, the input resets and a typing indicator appears
+
+### Requirement: Lyrics Scroller
+The library SHALL provide time-synced lyrics in which the current line is emphasized, other lines are dimmed and blurred by distance, and the list scrolls smoothly to keep the current line in place. Tapping a line seeks to it.
+
+#### Scenario: Playback advances
+- **WHEN** the playback time reaches the next line
+- **THEN** that line becomes emphasized and the list scrolls it into the focus position
+
+### Requirement: Pinch Photo Grid
+The library SHALL provide a photo grid where pinching changes the column count continuously, with every tile morphing to its new position and size around the pinch point. Tapping a tile opens it with a zoom.
+
+#### Scenario: Pinch in
+- **WHEN** the user pinches outward on the grid
+- **THEN** the column count decreases and tiles morph smoothly to larger positions anchored near the pinch
+
+### Requirement: Now Playing Island
+The library SHALL provide a compact pill at the top of the screen showing playback activity that expands with a spring into a larger panel with artwork and controls, and collapses back on tap outside.
+
+#### Scenario: Expand the island
+- **WHEN** the user taps the compact pill
+- **THEN** it morphs into the expanded panel with controls, and tapping outside morphs it back
 
 ### Requirement: Custom Pull to Refresh
 The library SHALL provide a list with a custom pull-to-refresh indicator that animates in proportion to the pull distance and runs a refresh animation until the async refresh finishes.

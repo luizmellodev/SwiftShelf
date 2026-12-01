@@ -1,0 +1,8 @@
+title: "Payment Success"
+description: "A checkout summary whose pay button morphs from a capsule into a spinner and then into a self-drawing checkmark with a ripple and a success haptic. A torn-edge receipt slides up and counts the amount up with numericText."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - button
+  - success
+  - animation

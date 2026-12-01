@@ -1,0 +1,8 @@
+title: "Expanding Search Bar"
+description: "A top bar whose round search button morphs into a full-width, focused search field while the title slides away. Recent searches and suggestions drop in below with a stagger, and Cancel morphs everything back."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - search
+  - header
+  - animation

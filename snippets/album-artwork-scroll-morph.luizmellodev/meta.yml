@@ -1,0 +1,8 @@
+title: "Album Artwork Scroll Morph"
+description: "An album screen whose large centered artwork shrinks and drifts up in exact proportion to the scroll until it docks as a thumbnail next to the title in a custom top bar. Scrolling back reverses it, and pulling past the top stretches the artwork."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - header
+  - audio
+  - animation

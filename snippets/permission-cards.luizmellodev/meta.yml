@@ -1,0 +1,8 @@
+title: "Permission Cards"
+description: "A deck of permission requests for notifications, location and photos, each with its own animated symbol illustration. Allow or Not now (or a swipe) flings the top card away, the next springs forward, and every decision is reported through a callback."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - card
+  - stack
+  - interaction

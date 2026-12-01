@@ -19,19 +19,21 @@ public struct ShrinkingTabBarTab: Identifiable, Hashable {
 
 // MARK: - Container
 
-/// A scrolling screen with a floating Liquid Glass tab bar that gets out of the way.
+/// A scrolling screen with a floating Liquid Glass tab bar that shrinks as you read.
 ///
-/// The bar is a glass capsule inset from the screen edges, with a separate glass
-/// circle for search beside it. Scroll down and it minimizes the way iOS 26 does:
-/// the capsule collapses into a small circle holding only the selected tab, labels
-/// gone, while the search circle shrinks to match. Scroll up (or reach the top) and
-/// it springs back out. On iOS 26 both shapes share a `GlassEffectContainer`, so the
-/// glass melts and re-forms as they morph; earlier systems get a material capsule.
+/// Instagram-style: the bar never collapses into a single button. All tabs stay,
+/// but while you scroll down the capsule gets smaller in proportion to the distance
+/// scrolled: it loses height (62 to 44pt), the labels fade and fold away leaving
+/// slightly smaller icons, and the capsule narrows and sinks toward the bottom edge.
+/// Scroll up, even a little, and it grows back by the same proportion; reaching the
+/// top restores it fully. When the scroll comes to rest the bar finishes the move
+/// with a short spring, so it never stays half-shrunk.
 ///
-/// Direction is read with `onScrollGeometryChange` and a small hysteresis threshold
-/// measured from the last turning point, so tiny jitters and the rubber-band bounce
-/// at either end never make it flicker. Tapping the selected tab again scrolls to
-/// the top; tapping the minimized circle expands the bar.
+/// Everything is driven by one `progress` value (0 = full, 1 = small) updated from
+/// `onScrollGeometryChange`, with the rubber-band bounce at either end clamped away.
+/// On iOS 26 the capsule is real interactive Liquid Glass; earlier systems get a
+/// material capsule. Every tab stays tappable in the small state, the selection pill
+/// slides between tabs, and tapping the selected tab again scrolls to the top.
 public struct ShrinkingTabBar<Content: View>: View {
     let tabs: [ShrinkingTabBarTab]
     var tint: Color
@@ -45,29 +47,33 @@ public struct ShrinkingTabBar<Content: View>: View {
 
     @State private var localSelection = 0
     @State private var localPosition = ScrollPosition(edge: .top)
+    /// 0 = full size, 1 = fully shrunk. Follows the scroll distance.
+    @State private var progress: CGFloat = 0
+    /// Last clamped offset, to measure each scroll step.
+    @State private var lastOffset: CGFloat = 0
+    /// Flips only at the ends of the range; drives the haptic.
     @State private var isCompact = false
-    /// The offset where the current scroll direction started.
-    @State private var anchor: CGFloat = 0
     @State private var bottomInset: CGFloat = 0
     @State private var bounces: [Int: Int] = [:]
     @Namespace private var namespace
 
-    private let barHeight: CGFloat = 62
-    private let compactSide: CGFloat = 50
+    private let fullHeight: CGFloat = 62
+    private let smallHeight: CGFloat = 44
     private let spring = Animation.spring(response: 0.46, dampingFraction: 0.8)
+    private let settleSpring = Animation.spring(response: 0.32, dampingFraction: 0.86)
 
     /// - Parameters:
-    ///   - threshold: Points of travel in one direction before the bar changes state.
+    ///   - threshold: Points of scrolling that take the bar from full size to fully shrunk (and back).
     ///   - scrollPosition: Optional handle to drive or observe the scroll view.
-    ///   - accessorySystemImage: Symbol for the separate glass circle (search by default). Pass `nil` to hide it.
+    ///   - accessorySystemImage: Optional symbol for a separate glass circle beside the bar that shrinks with it. `nil` (default) hides it.
     ///   - content: The scrolling content for the selected tab index.
     public init(
         tabs: [ShrinkingTabBarTab] = ShrinkingTabBarTab.samples,
         tint: Color = Color(red: 0.0, green: 0.48, blue: 1.0),
-        threshold: CGFloat = 28,
+        threshold: CGFloat = 90,
         selection: Binding<Int>? = nil,
         scrollPosition: Binding<ScrollPosition>? = nil,
-        accessorySystemImage: String? = "magnifyingglass",
+        accessorySystemImage: String? = nil,
         accessoryLabel: String = "Search",
         onAccessory: @escaping () -> Void = {},
         @ViewBuilder content: @escaping (Int) -> Content
@@ -75,7 +81,7 @@ public struct ShrinkingTabBar<Content: View>: View {
         precondition(!tabs.isEmpty, "ShrinkingTabBar needs at least one tab.")
         self.tabs = tabs
         self.tint = tint
-        self.threshold = threshold
+        self.threshold = max(threshold, 1)
         self.selectionBinding = selection
         self.scrollPosition = scrollPosition
         self.accessorySystemImage = accessorySystemImage
@@ -94,110 +100,122 @@ public struct ShrinkingTabBar<Content: View>: View {
         }
         .scrollPosition(position)
         // Content keeps scrolling under the glass; only the end of the list stops above it.
-        .contentMargins(.bottom, barHeight + 18, for: .scrollContent)
+        .contentMargins(.bottom, fullHeight + 18, for: .scrollContent)
         .onScrollGeometryChange(for: ShrinkingTabBarMetrics.self) { geometry in
             ShrinkingTabBarMetrics(
                 offset: geometry.contentOffset.y + geometry.contentInsets.top,
                 maxOffset: max(geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height, 0)
             )
         } action: { _, metrics in
-            handle(metrics)
+            track(metrics)
+        }
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle { settle() }
         }
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .overlay(alignment: .bottom) { bar }
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: isCompact)
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: isCompact)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    // MARK: Direction
+    // MARK: Scroll tracking
 
-    private func handle(_ metrics: ShrinkingTabBarMetrics) {
-        // Clamp away rubber-banding so the bounce at either end isn't read as a direction change.
+    private func track(_ metrics: ShrinkingTabBarMetrics) {
+        // Clamp away rubber-banding so the bounce at either end doesn't move the bar.
         let y = min(max(metrics.offset, 0), metrics.maxOffset)
-        if metrics.offset <= 6 {
-            setCompact(false)
-            anchor = y
-            return
+        let delta = y - lastOffset
+        defer { lastOffset = y }
+        guard delta != 0 else { return }
+
+        var next = progress + delta / threshold
+        if delta < 0 {
+            // Scrolling up: shrink back proportionally, but fast enough to be exactly
+            // full-size when the top is reached, even if the last stretch is short.
+            next = lastOffset > 0 ? min(next, progress * y / lastOffset) : 0
         }
-        if isCompact {
-            anchor = max(anchor, y)            // deepest point while compact
-            if anchor - y > threshold {
-                setCompact(false)
-                anchor = y
-            }
-        } else {
-            anchor = min(anchor, y)            // shallowest point while expanded
-            if y - anchor > threshold {
-                setCompact(true)
-                anchor = y
-            }
-        }
+        next = min(max(next, 0), 1)
+        if y <= 0.5 { next = 0 }
+        setProgress(next, animated: abs(next - progress) > 0.3)
     }
 
-    private func setCompact(_ value: Bool) {
-        guard value != isCompact else { return }
-        withAnimation(spring) { isCompact = value }
+    /// When the scroll comes to rest, finish the move to whichever end is nearer.
+    private func settle() {
+        let target: CGFloat = (progress > 0.5 && lastOffset > 0.5) ? 1 : 0
+        setProgress(target, animated: true)
+    }
+
+    private func setProgress(_ value: CGFloat, animated: Bool) {
+        guard value != progress else { return }
+        // Big jumps (a programmatic scroll that reports once) get a spring instead of a snap.
+        if animated {
+            withAnimation(settleSpring) { progress = value }
+        } else {
+            progress = value
+        }
+        if value >= 1 { isCompact = true } else if value <= 0 { isCompact = false }
     }
 
     // MARK: Bar
 
+    private func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * progress }
+
     private var bar: some View {
-        let compact = isCompact
-        return ShrinkingTabBarGlassGroup(spacing: 14) {
-            HStack(alignment: .bottom, spacing: 10) {
-                tabCapsule(compact: compact)
+        let height = mix(fullHeight, smallHeight)
+        return ShrinkingTabBarGlassGroup(spacing: 12) {
+            HStack(alignment: .bottom, spacing: mix(10, 8)) {
+                tabCapsule(height: height)
                 if let accessorySystemImage {
-                    Spacer(minLength: 0)
-                    accessoryButton(accessorySystemImage, compact: compact)
+                    accessoryButton(accessorySystemImage, side: height)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, compact ? 22 : 16)
-        .padding(.bottom, barBottom)
+        // Narrows from the sides and sinks toward the home indicator as it shrinks.
+        .padding(.horizontal, mix(16, 54))
+        .padding(.bottom, max(barBottom - mix(0, 10), 6))
         .ignoresSafeArea(edges: .bottom)
     }
 
-    /// The tabs in one glass capsule. Minimized, only the selected tab survives,
-    /// and the capsule pulls in around it until it is a circle.
-    private func tabCapsule(compact: Bool) -> some View {
+    /// All the tabs in one glass capsule, at every size.
+    private func tabCapsule(height: CGFloat) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                if !compact || index == selection {
-                    tabButton(tab, index: index, compact: compact)
-                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.5)), removal: .opacity.combined(with: .scale(scale: 0.4))))
-                }
+                tabButton(tab, index: index, height: height - 8)
             }
         }
-        .padding(compact ? 0 : 4)
-        .frame(maxWidth: compact ? compactSide : .infinity)
-        .frame(height: compact ? compactSide : barHeight)
+        .padding(4)
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
         .modifier(ShrinkingTabBarGlass(shape: Capsule(), id: "tabs", namespace: namespace))
     }
 
-    private func tabButton(_ tab: ShrinkingTabBarTab, index: Int, compact: Bool) -> some View {
+    private func tabButton(_ tab: ShrinkingTabBarTab, index: Int, height: CGFloat) -> some View {
         let selected = selection == index
-        return Button { select(index, compact: compact) } label: {
-            VStack(spacing: 2) {
+        let labelVisibility = max(0, 1 - progress * 1.8)
+        return Button { select(index) } label: {
+            VStack(spacing: mix(2, 0)) {
                 Image(systemName: tab.systemImage)
                     .symbolVariant(selected ? .fill : .none)
-                    .font(.system(size: compact ? 19 : 20, weight: .medium))
+                    .font(.system(size: mix(20, 17), weight: .medium))
                     .symbolEffect(.bounce.down, value: bounces[index, default: 0])
-                    .frame(height: 26)
-                    .overlay(alignment: .topTrailing) { badge(tab.badge, compact: compact) }
-                if !compact {
-                    Text(tab.title)
-                        .font(.system(size: 10, weight: .semibold))
-                        .lineLimit(1)
-                        .transition(.opacity.combined(with: .scale(scale: 0.5, anchor: .top)))
-                }
+                    .frame(height: mix(26, 24))
+                    .overlay(alignment: .topTrailing) { badge(tab.badge) }
+                // The label folds away: fades, scales toward the icon and gives up its height.
+                Text(tab.title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .scaleEffect(mix(1, 0.6), anchor: .top)
+                    .opacity(labelVisibility)
+                    .frame(height: mix(12, 0), alignment: .top)
+                    .clipped()
+                    .accessibilityHidden(true)
             }
             .foregroundStyle(selected ? tint : Color.primary)
-            .frame(maxWidth: compact ? compactSide : .infinity)
-            .frame(height: compact ? compactSide : barHeight - 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
             .background {
-                // The selection pill slides between tabs; minimized, the circle itself is the selection.
-                if selected && !compact {
+                // The selection pill slides between tabs and shrinks with the bar.
+                if selected {
                     Capsule()
                         .fill(Color.primary.opacity(0.08))
                         .matchedGeometryEffect(id: "selection", in: namespace)
@@ -207,29 +225,27 @@ public struct ShrinkingTabBar<Content: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.badge.map { "\(tab.title), \($0) new" } ?? tab.title)
-        .accessibilityHint(compact ? "Shows all tabs" : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
-    private func badge(_ value: Int?, compact: Bool) -> some View {
-        if let value, value > 0, !compact {
+    private func badge(_ value: Int?) -> some View {
+        if let value, value > 0 {
             Text(value > 99 ? "99+" : "\(value)")
                 .font(.system(size: 10, weight: .bold).monospacedDigit())
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4.5)
                 .frame(minWidth: 17, minHeight: 17)
                 .background(Capsule().fill(Color.red))
-                .offset(x: 11, y: -5)
-                .transition(.scale.combined(with: .opacity))
+                .scaleEffect(mix(1, 0.82))
+                .offset(x: mix(11, 9), y: mix(-5, -4))
         }
     }
 
-    private func accessoryButton(_ symbol: String, compact: Bool) -> some View {
-        let side = compact ? compactSide : barHeight
-        return Button(action: onAccessory) {
+    private func accessoryButton(_ symbol: String, side: CGFloat) -> some View {
+        Button(action: onAccessory) {
             Image(systemName: symbol)
-                .font(.system(size: compact ? 18 : 20, weight: .medium))
+                .font(.system(size: mix(20, 17), weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: side, height: side)
                 .contentShape(Circle())
@@ -239,13 +255,8 @@ public struct ShrinkingTabBar<Content: View>: View {
         .accessibilityLabel(accessoryLabel)
     }
 
-    private func select(_ index: Int, compact: Bool) {
+    private func select(_ index: Int) {
         bounces[index, default: 0] += 1
-        if compact {
-            // The minimized circle opens the bar back up instead of switching.
-            setCompact(false)
-            return
-        }
         if index == selection {
             // Re-tapping the current tab scrolls to the top, like system tab bars.
             withAnimation(.smooth(duration: 0.5)) { position.wrappedValue.scrollTo(edge: .top) }
@@ -253,7 +264,9 @@ public struct ShrinkingTabBar<Content: View>: View {
         }
         withAnimation(spring) {
             if let selectionBinding { selectionBinding.wrappedValue = index } else { localSelection = index }
+            progress = 0
         }
+        isCompact = false
         position.wrappedValue.scrollTo(edge: .top)
     }
 }

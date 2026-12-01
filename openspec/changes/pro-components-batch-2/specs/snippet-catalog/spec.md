@@ -14,7 +14,7 @@ Every component SHALL ship as a folder `snippets/<id>.luizmellodev/` containing 
 - **THEN** the component is listed in the library with its screenshot, demo and code
 
 #### Scenario: Missing file
-- **WHEN** a component folder lacks any of the four files or has invalid metadata
+- **WHEN** a component folder lacks `snippet.swift`, `meta.yml` or `screenshot.png`, lacks `demo.mp4` while its `meta.yml` declares an `added` date, or has invalid metadata
 - **THEN** `npm run validate` reports it and the component is not considered done
 
 ### Requirement: Media size limits
@@ -22,7 +22,7 @@ Each screenshot SHALL be at most 500KB. Each demo video SHALL be at most 200KB, 
 
 #### Scenario: Oversized media
 - **WHEN** a captured screenshot exceeds 500KB or a demo exceeds 200KB, 5s or 500px wide
-- **THEN** it is recompressed or recaptured until it is within limits
+- **THEN** `npm run validate` reports it (the screenshot size check does not depend on ImageMagick), and it is recompressed or recaptured until it is within limits
 
 ### Requirement: Self-contained native code
 Each `snippet.swift` SHALL compile on its own in an iOS 18+ project using only Apple system frameworks, with no image assets, no third-party packages and a working `#Preview`.

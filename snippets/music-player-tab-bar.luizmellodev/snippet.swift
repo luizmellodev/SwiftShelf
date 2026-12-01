@@ -49,20 +49,32 @@ public struct MusicPlayerTabBarTab: Identifiable, Hashable {
 /// capsule floating just above it. Content scrolls underneath and shows through.
 /// On iOS 18-25 the glass falls back to a thin material with a hairline and shadow.
 ///
-/// Tapping the mini player grows it into a full-screen player inside the same
-/// view tree (no sheet): every frame is interpolated between the mini layout and
-/// the full layout, so the thumbnail swells continuously into the big artwork and
-/// the background floods with the artwork's colors. Drag the player down and the
-/// same interpolation runs in reverse under your finger; let go past the threshold
-/// and it springs back into the mini player.
+/// Scrolling behaves like Apple Music on iOS 26: scroll the content down and the tab
+/// bar minimizes into a compact glass circle holding only the selected tab's icon at
+/// the bottom-leading edge, while the mini player slides down into the same row as a
+/// slimmer capsule beside it. Scroll up (or reach the top) and both spring back.
+/// The mini player is one view whose frame is animated between the two spots, never
+/// two cross-faded copies; on iOS 26 both glass shapes share a `GlassEffectContainer`
+/// so they melt into each other as they pass. Tapping the circle restores the bar.
+/// To feed scrolling in, attach `.musicPlayerTabBarScrollTracking()` to the
+/// `ScrollView` inside your tab content.
+///
+/// Tapping the mini player (floating or inline) grows it into a full-screen player
+/// inside the same view tree (no sheet): every frame is interpolated between the
+/// mini layout and the full layout, so the thumbnail swells continuously into the
+/// big artwork and the background floods with the artwork's colors. Drag the player
+/// down and the same interpolation runs in reverse under your finger; let go past
+/// the threshold and it springs back into wherever the mini player came from.
 public struct MusicPlayerTabBar<Content: View>: View {
     let tabs: [MusicPlayerTabBarTab]
     let tracks: [MusicPlayerTabBarTrack]
     var tint: Color
     var expandedBinding: Binding<Bool>?
+    var minimizedBinding: Binding<Bool>?
     let content: (Int) -> Content
 
     @State private var localExpanded = false
+    @State private var localMinimized = false
     @State private var selectedTab = 0
     /// Per-tab counters that re-trigger the symbol bounce.
     @State private var bounces: [Int: Int] = [:]
@@ -74,22 +86,32 @@ public struct MusicPlayerTabBar<Content: View>: View {
     /// How far the full player is being dragged down, in points.
     @State private var drag: CGFloat = 0
     @State private var insets = EdgeInsets()
+    /// The scroll offset where the current scroll direction started.
+    @State private var scrollAnchor: CGFloat = 0
     @Namespace private var tabNamespace
+    @Namespace private var glassNamespace
 
     private let miniHeight: CGFloat = 56
     private let barHeight: CGFloat = 62
+    /// Height of the minimized row: the tab circle and the inline mini player.
+    private let rowHeight: CGFloat = 48
     private let sideInset: CGFloat = 16
     private let dismissThreshold: CGFloat = 130
+    /// Points of travel in one direction before the bar minimizes or restores.
+    private let scrollThreshold: CGFloat = 28
     private let expandSpring = Animation.spring(response: 0.52, dampingFraction: 0.86)
+    private let minimizeSpring = Animation.spring(response: 0.5, dampingFraction: 0.82)
 
     /// - Parameters:
     ///   - isExpanded: Optional binding to open or close the full player from outside.
-    ///   - content: The screen for the selected tab index.
+    ///   - isMinimized: Optional binding to read or set the minimized (inline) state from outside.
+    ///   - content: The screen for the selected tab index. Add `.musicPlayerTabBarScrollTracking()` to its `ScrollView`.
     public init(
         tabs: [MusicPlayerTabBarTab] = MusicPlayerTabBarTab.samples,
         tracks: [MusicPlayerTabBarTrack] = MusicPlayerTabBarTrack.samples,
         tint: Color = Color(red: 0.0, green: 0.6, blue: 0.62),
         isExpanded: Binding<Bool>? = nil,
+        isMinimized: Binding<Bool>? = nil,
         @ViewBuilder content: @escaping (Int) -> Content
     ) {
         precondition(!tracks.isEmpty && !tabs.isEmpty, "MusicPlayerTabBar needs at least one tab and one track.")
@@ -97,10 +119,12 @@ public struct MusicPlayerTabBar<Content: View>: View {
         self.tracks = tracks
         self.tint = tint
         self.expandedBinding = isExpanded
+        self.minimizedBinding = isMinimized
         self.content = content
     }
 
     private var isExpanded: Bool { expandedBinding?.wrappedValue ?? localExpanded }
+    private var isMinimized: Bool { minimizedBinding?.wrappedValue ?? localMinimized }
     private var track: MusicPlayerTabBarTrack { tracks[trackIndex % tracks.count] }
     private var fraction: Double { min(max(elapsed / track.duration, 0), 1) }
 
@@ -115,23 +139,43 @@ public struct MusicPlayerTabBar<Content: View>: View {
                         content(selectedTab)
                             .frame(width: geo.size.width, height: geo.size.height)
                             .safeAreaPadding(.top, insets.top)
-                            // Content scrolls under the glass, but its end stops above the mini player.
-                            .safeAreaPadding(.bottom, geo.size.height - l.mini.minY + 8)
+                            // Content scrolls under the glass, but its end stops above the
+                            // resting mini player (fixed, so minimizing never shifts the scroll).
+                            .safeAreaPadding(.bottom, geo.size.height - l.restingMini.minY + 8)
+                            .environment(\.musicPlayerTabBarScrollHandler, MusicPlayerTabBarScrollHandler { handleScroll($0) })
 
-                        // The bar sinks away as the player takes over the screen.
-                        tabBar()
-                            .frame(width: l.tabBar.width)
-                            .offset(x: l.tabBar.minX, y: M.mix(l.tabBar.minY, geo.size.height + 10, l.progress))
-                            .opacity(Double(1 - l.progress * 0.6))
+                        // Only glass shapes (and the tab bar, whose content its own glass wraps)
+                        // go inside the container. A container composites its glass on top of
+                        // any plain sibling views, so the mini player's controls and artwork are
+                        // drawn in a separate layer above it to stay crisp.
+                        MusicPlayerTabBarGlassGroup(spacing: 10) {
+                            ZStack(alignment: .topLeading) {
+                                // The bar sinks away as the player takes over the screen.
+                                tabBar(l)
+                                    .offset(x: l.tabBar.minX, y: M.mix(l.tabBar.minY, geo.size.height + 10, l.progress))
+                                    .opacity(Double(1 - l.progress * 0.6))
+
+                                // The mini player's glass capsule, morphing between its two spots.
+                                Color.clear
+                                    .modifier(MusicPlayerTabBarGlass(shape: RoundedRectangle(cornerRadius: l.radius, style: .continuous), id: "mini", namespace: glassNamespace))
+                                    .frame(width: l.container.width, height: l.container.height)
+                                    .offset(x: l.container.minX, y: l.container.minY)
+                                    .opacity(isExpanded ? 0 : 1)
+                                    .allowsHitTesting(false)
+                            }
+                            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+                        }
 
                         player(l, size: geo.size)
                     }
                     .animation(expandSpring, value: isExpanded)
+                    .animation(minimizeSpring, value: isMinimized)
                 }
                 .ignoresSafeArea()
             }
             .task(id: isPlaying) { await tick() }
             .sensoryFeedback(.impact(weight: .medium), trigger: isExpanded)
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: isMinimized)
             .sensoryFeedback(.selection, trigger: selectedTab)
             .sensoryFeedback(.impact(weight: .light), trigger: isPlaying)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: drag > dismissThreshold) { _, crossed in crossed }
@@ -140,12 +184,20 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
     // MARK: Layout
 
-    /// Every rect of the morph, interpolated by `progress` (0 = mini, 1 = full).
+    /// Every rect of both morphs: resting vs minimized (by `isMinimized`, animated
+    /// with a spring) and mini vs full (by `progress`: 0 = mini, 1 = full).
     private func layout(in size: CGSize) -> MusicPlayerTabBarLayout {
         // Both capsules float inset from the edges, the bar just above the home indicator.
         let barBottom = max(insets.bottom - 12, 14)
-        let tabBar = CGRect(x: sideInset, y: size.height - barBottom - barHeight, width: size.width - sideInset * 2, height: barHeight)
-        let mini = CGRect(x: sideInset, y: tabBar.minY - 8 - miniHeight, width: tabBar.width, height: miniHeight)
+        let fullBar = CGRect(x: sideInset, y: size.height - barBottom - barHeight, width: size.width - sideInset * 2, height: barHeight)
+        let restingMini = CGRect(x: sideInset, y: fullBar.minY - 8 - miniHeight, width: fullBar.width, height: miniHeight)
+        // Minimized: one row along the bottom edge, circle first, mini player filling the rest.
+        let rowY = size.height - barBottom - rowHeight
+        let circle = CGRect(x: sideInset, y: rowY, width: rowHeight, height: rowHeight)
+        let inlineMini = CGRect(x: circle.maxX + 10, y: rowY, width: size.width - sideInset - circle.maxX - 10, height: rowHeight)
+
+        let tabBar = isMinimized ? circle : fullBar
+        let mini = isMinimized ? inlineMini : restingMini
         let full = CGRect(origin: .zero, size: size)
         // Dragging by `mini.minY` points takes the player all the way home, so its top edge tracks the finger.
         let travel = max(mini.minY, 1)
@@ -156,20 +208,49 @@ public struct MusicPlayerTabBar<Content: View>: View {
         // Paused artwork steps back a little, like a record lifting off.
         let inset = isPlaying ? 0 : slotSide * 0.09
         let bigArt = slot.insetBy(dx: inset, dy: inset)
-        let miniArt = CGRect(x: mini.minX + 8, y: mini.minY + 8, width: miniHeight - 16, height: miniHeight - 16)
+        let artInset: CGFloat = isMinimized ? 7 : 8
+        let miniArt = CGRect(x: mini.minX + artInset, y: mini.minY + artInset, width: mini.height - artInset * 2, height: mini.height - artInset * 2)
 
         let M = MusicPlayerTabBarMath.self
-        let radius = drag > 0 ? M.mix(miniHeight / 2, 44, progress) : M.mix(miniHeight / 2, 0, progress)
+        let radius = drag > 0 ? M.mix(mini.height / 2, 44, progress) : M.mix(mini.height / 2, 0, progress)
         return MusicPlayerTabBarLayout(
             mini: mini,
+            restingMini: restingMini,
             slot: slot,
             container: M.mix(mini, full, progress),
             art: M.mix(miniArt, bigArt, progress),
-            artRadius: M.mix(10, 16, progress),
+            artRadius: M.mix(isMinimized ? 8 : 10, 16, progress),
             radius: radius,
             tabBar: tabBar,
             progress: progress
         )
+    }
+
+    // MARK: Scroll
+
+    /// Direction with hysteresis measured from the last turning point, so jitter and
+    /// the rubber-band bounce at either end never make the bar flicker.
+    private func handleScroll(_ metrics: MusicPlayerTabBarScrollMetrics) {
+        guard !isExpanded else { return }
+        let y = min(max(metrics.offset, 0), metrics.maxOffset)
+        if metrics.offset <= 6 {
+            setMinimized(false)
+            scrollAnchor = y
+            return
+        }
+        if isMinimized {
+            scrollAnchor = max(scrollAnchor, y)            // deepest point while minimized
+            if scrollAnchor - y > scrollThreshold {
+                setMinimized(false)
+                scrollAnchor = y
+            }
+        } else {
+            scrollAnchor = min(scrollAnchor, y)            // shallowest point while resting
+            if y - scrollAnchor > scrollThreshold {
+                setMinimized(true)
+                scrollAnchor = y
+            }
+        }
     }
 
     // MARK: Player
@@ -178,11 +259,9 @@ public struct MusicPlayerTabBar<Content: View>: View {
         let dragFade = 1 - min(max(drag, 0) / 260, 1)
 
         return ZStack(alignment: .topLeading) {
-            // Surface: a glass capsule when docked, flooding into the artwork's colors when open.
+            // Surface: the docked glass capsule is drawn below (in the glass container);
+            // here the artwork's colors flood in when open.
             ZStack {
-                Color.clear
-                    .modifier(MusicPlayerTabBarGlass(shape: RoundedRectangle(cornerRadius: l.radius, style: .continuous)))
-                    .opacity(isExpanded ? 0 : 1)
                 MusicPlayerTabBarBackdrop(track: track)
                     .clipShape(RoundedRectangle(cornerRadius: l.radius, style: .continuous))
                     .shadow(color: .black.opacity(0.25 * (1 - l.progress)), radius: 18, y: 6)
@@ -191,8 +270,8 @@ public struct MusicPlayerTabBar<Content: View>: View {
             .frame(width: l.container.width, height: l.container.height)
             .offset(x: l.container.minX, y: l.container.minY)
 
-            miniControls()
-                .frame(width: l.container.width, height: miniHeight)
+            miniControls(height: l.mini.height)
+                .frame(width: l.container.width, height: l.mini.height)
                 .offset(x: l.container.minX, y: l.container.minY)
                 .opacity(isExpanded ? 0 : 1)
                 .animation(isExpanded ? .easeOut(duration: 0.12) : .easeIn(duration: 0.25).delay(0.15), value: isExpanded)
@@ -237,17 +316,23 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
     // MARK: Mini player
 
-    private func miniControls() -> some View {
-        HStack(spacing: 12) {
-            Color.clear.frame(width: miniHeight - 16, height: miniHeight - 16)
+    /// Inline (minimized) it slims down to artwork, title and play/pause.
+    private func miniControls(height: CGFloat) -> some View {
+        let inline = isMinimized
+        return HStack(spacing: inline ? 10 : 12) {
+            // Room for the artwork, which is drawn above this layer.
+            Color.clear.frame(width: height - (inline ? 14 : 16), height: height - (inline ? 14 : 16))
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(inline ? .footnote.weight(.semibold) : .subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
-                Text(track.artist)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if !inline {
+                    Text(track.artist)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .transition(.opacity)
+                }
             }
             .lineLimit(1)
             .contentTransition(.opacity)
@@ -271,18 +356,21 @@ public struct MusicPlayerTabBar<Content: View>: View {
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
             .accessibilityValue("\(Int(fraction * 100)) percent played")
 
-            Button(action: next) {
-                Image(systemName: "forward.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 38, height: 38)
+            if !inline {
+                Button(action: next) {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                }
+                .accessibilityLabel("Next track")
+                .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
-            .accessibilityLabel("Next track")
         }
         .buttonStyle(MusicPlayerTabBarPressStyle(highlight: .primary))
         .foregroundStyle(.primary)
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
-        .frame(height: miniHeight)
+        .padding(.leading, inline ? 7 : 8)
+        .padding(.trailing, inline ? 5 : 10)
+        .frame(height: height)
         .contentShape(Capsule())
         .onTapGesture(perform: expand)
         .accessibilityElement(children: .contain)
@@ -407,47 +495,94 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
     // MARK: Tab bar
 
-    /// A floating glass capsule. The selection pill slides between tabs with a spring.
-    private func tabBar() -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                let selected = selectedTab == index
-                Button { select(index) } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 19, weight: .medium))
-                            .symbolEffect(.bounce.down, value: bounces[index, default: 0])
-                            .frame(height: 26)
-                        Text(tab.title)
-                            .font(.system(size: 10, weight: .semibold))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(selected ? tint : Color.primary)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: barHeight - 8)
-                    .background {
-                        if selected {
-                            Capsule()
-                                .fill(Color.primary.opacity(0.08))
-                                .matchedGeometryEffect(id: "indicator", in: tabNamespace)
-                        }
-                    }
-                    .contentShape(Capsule())
+    /// One glass shape at every size. Resting, it is the full capsule with a sliding
+    /// selection pill; minimized, its frame pulls in to a circle at the leading edge
+    /// that holds only the selected tab's icon, and tapping it restores the bar.
+    private func tabBar(_ l: MusicPlayerTabBarLayout) -> some View {
+        let minimized = isMinimized
+        let selected = tabs[min(selectedTab, tabs.count - 1)]
+        return ZStack {
+            HStack(spacing: 0) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    tabButton(tab, index: index)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            .padding(4)
+            // Keeps its full width while the shape shrinks, so labels never squash; it just fades.
+            .frame(width: l.restingMini.width, height: barHeight)
+            .frame(width: l.tabBar.width, height: l.tabBar.height, alignment: .leading)
+            .clipShape(Capsule())
+            .opacity(minimized ? 0 : 1)
+            .animation(minimized ? .easeOut(duration: 0.14) : .easeIn(duration: 0.22).delay(0.12), value: minimized)
+            .allowsHitTesting(!minimized)
+            .accessibilityHidden(minimized)
+
+            Button(action: restore) {
+                Image(systemName: selected.systemImage)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(tint)
+                    .frame(width: l.tabBar.width, height: l.tabBar.height)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(minimized ? 1 : 0)
+            .scaleEffect(minimized ? 1 : 0.6)
+            .animation(minimized ? .spring(response: 0.4, dampingFraction: 0.7).delay(0.1) : .easeOut(duration: 0.12), value: minimized)
+            .allowsHitTesting(minimized)
+            .accessibilityHidden(!minimized)
+            .accessibilityLabel("\(selected.title) tab")
+            .accessibilityHint("Shows all tabs")
         }
-        .padding(4)
-        .frame(height: barHeight)
-        .modifier(MusicPlayerTabBarGlass(shape: Capsule(), interactive: true))
+        .frame(width: l.tabBar.width, height: l.tabBar.height)
+        .modifier(MusicPlayerTabBarGlass(shape: Capsule(), interactive: true, id: "tabs", namespace: glassNamespace))
+    }
+
+    private func tabButton(_ tab: MusicPlayerTabBarTab, index: Int) -> some View {
+        let selected = selectedTab == index
+        return Button { select(index) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: tab.systemImage)
+                    .font(.system(size: 19, weight: .medium))
+                    .symbolEffect(.bounce.down, value: bounces[index, default: 0])
+                    .frame(height: 26)
+                Text(tab.title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(selected ? tint : Color.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: barHeight - 8)
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                        .matchedGeometryEffect(id: "indicator", in: tabNamespace)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: Actions
 
     private func setExpanded(_ value: Bool) {
         if let expandedBinding { expandedBinding.wrappedValue = value } else { localExpanded = value }
+    }
+
+    private func setMinimized(_ value: Bool) {
+        guard value != isMinimized else { return }
+        withAnimation(minimizeSpring) {
+            if let minimizedBinding { minimizedBinding.wrappedValue = value } else { localMinimized = value }
+        }
+    }
+
+    /// Tapping the compact circle brings the full bar (and the floating mini player) back.
+    private func restore() {
+        bounces[selectedTab, default: 0] += 1
+        setMinimized(false)
     }
 
     private func expand() {
@@ -469,6 +604,7 @@ public struct MusicPlayerTabBar<Content: View>: View {
         bounces[index, default: 0] += 1
         guard index != selectedTab else { return }
         withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { selectedTab = index }
+        scrollAnchor = 0
     }
 
     private func togglePlay() {
@@ -511,8 +647,8 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
 public extension MusicPlayerTabBar {
     /// Convenience init with the sample tabs and queue.
-    init(isExpanded: Binding<Bool>? = nil, @ViewBuilder content: @escaping (Int) -> Content) {
-        self.init(tabs: MusicPlayerTabBarTab.samples, tracks: MusicPlayerTabBarTrack.samples, isExpanded: isExpanded, content: content)
+    init(isExpanded: Binding<Bool>? = nil, isMinimized: Binding<Bool>? = nil, @ViewBuilder content: @escaping (Int) -> Content) {
+        self.init(tabs: MusicPlayerTabBarTab.samples, tracks: MusicPlayerTabBarTrack.samples, isExpanded: isExpanded, isMinimized: isMinimized, content: content)
     }
 }
 
@@ -553,6 +689,8 @@ public struct MusicPlayerTabBarArtwork: View {
 
 struct MusicPlayerTabBarLayout {
     let mini: CGRect
+    /// Where the mini player floats when the bar is not minimized.
+    let restingMini: CGRect
     let slot: CGRect
     let container: CGRect
     let art: CGRect
@@ -581,10 +719,19 @@ enum MusicPlayerTabBarMath {
 struct MusicPlayerTabBarGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     var interactive = false
+    /// With an ID and namespace, the glass morphs with its neighbors inside a `GlassEffectContainer`.
+    var id: String? = nil
+    var namespace: Namespace.ID? = nil
 
     func body(content: Content) -> some View {
         if #available(iOS 26, *) {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+            if let id, let namespace {
+                content
+                    .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                    .glassEffectID(id, in: namespace)
+            } else {
+                content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+            }
         } else {
             content
                 .background(.ultraThinMaterial, in: shape)
@@ -597,6 +744,60 @@ struct MusicPlayerTabBarGlass<S: InsettableShape>: ViewModifier {
                 .overlay { shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5) }
                 .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
         }
+    }
+}
+
+/// Groups the tab bar and mini player glass so they blend and morph together on iOS 26.
+struct MusicPlayerTabBarGlassGroup<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Scroll tracking
+
+/// What the tab content's scroll view reports to the shell.
+public struct MusicPlayerTabBarScrollMetrics: Equatable {
+    public let offset: CGFloat
+    public let maxOffset: CGFloat
+}
+
+/// The shell's callback, handed down through the environment.
+struct MusicPlayerTabBarScrollHandler {
+    let report: (MusicPlayerTabBarScrollMetrics) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var musicPlayerTabBarScrollHandler: MusicPlayerTabBarScrollHandler? = nil
+}
+
+struct MusicPlayerTabBarScrollTracker: ViewModifier {
+    @Environment(\.musicPlayerTabBarScrollHandler) private var handler
+
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: MusicPlayerTabBarScrollMetrics.self) { geometry in
+            MusicPlayerTabBarScrollMetrics(
+                offset: geometry.contentOffset.y + geometry.contentInsets.top,
+                maxOffset: max(geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom - geometry.containerSize.height, 0)
+            )
+        } action: { _, metrics in
+            handler?.report(metrics)
+        }
+    }
+}
+
+public extension View {
+    /// Attach to the `ScrollView` inside a `MusicPlayerTabBar` tab: scrolling down then
+    /// minimizes the tab bar and docks the mini player inline; scrolling up restores them.
+    func musicPlayerTabBarScrollTracking() -> some View {
+        modifier(MusicPlayerTabBarScrollTracker())
     }
 }
 
@@ -739,5 +940,6 @@ public extension MusicPlayerTabBarTrack {
             }
             .padding(20)
         }
+        .musicPlayerTabBarScrollTracking()
     }
 }

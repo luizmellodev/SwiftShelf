@@ -132,12 +132,13 @@ public struct ChatComposer: View {
                     let showsTail = isLast || messages[index + 1].isOutgoing != message.isOutgoing
                     let startsRun = index > 0 && messages[index - 1].isOutgoing != message.isOutgoing
 
-                    ChatComposerBubble(message: message, showsTail: showsTail, accent: accent)
+                    ChatComposerBubble(message: message, showsTail: showsTail, accent: accent, space: space) { frame in
+                        // The bubble itself (not its full-width row) so the
+                        // flying copy lands on the exact text-hugging frame.
+                        if message.id == landingID { landingFrame = frame }
+                    }
                         .padding(.top, startsRun ? 8 : 0)
                         .opacity(message.id == landingID ? 0 : 1)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { frame in
-                            if message.id == landingID { landingFrame = frame }
-                        }
                         .transition(.asymmetric(
                             insertion: .scale(scale: 0.5, anchor: message.isOutgoing ? .bottomTrailing : .bottomLeading)
                                 .combined(with: .opacity),
@@ -222,25 +223,21 @@ public struct ChatComposer: View {
 
     // MARK: Flight
 
+    /// The flying copy is laid out exactly like a thread bubble (same text,
+    /// padding and max width), so it has its final size, colors and wrapping
+    /// from the first frame. Only its position animates: from the text's spot
+    /// in the field to the landed bubble, while the tail grows. When it lands
+    /// it sits pixel-for-pixel on the real bubble, so the swap is invisible.
     @ViewBuilder
     private var flyingBubble: some View {
         if let flight {
-            let rect = landed ? flight.to : flight.from
-            ZStack(alignment: .topLeading) {
-                ChatComposerBubbleShape(isOutgoing: true, tail: landed ? 1 : 0)
-                    .fill(accent.gradient)
-                    .opacity(landed ? 1 : 0)
-                Text(flight.text)
-                    .font(.body)
-                    .foregroundStyle(landed ? Color.white : Color.primary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(width: rect.width, height: rect.height, alignment: .topLeading)
-            .offset(x: rect.minX, y: rect.minY)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            let origin = landed ? flight.to.origin : flight.from.origin
+            ChatComposerBubbleBody(text: flight.text, isOutgoing: true, tail: landed ? 1 : 0, accent: accent)
+                .frame(maxWidth: ChatComposerBubble.maxWidth, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .offset(x: origin.x, y: origin.y)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -322,25 +319,44 @@ public struct ChatComposer: View {
 // MARK: - Bubble
 
 private struct ChatComposerBubble: View {
+    static let maxWidth: CGFloat = 280
+
     let message: ChatComposerMessage
     let showsTail: Bool
     let accent: Color
+    let space: String
+    /// Reports the bubble's own frame (in `space`), not the full-width row.
+    let onFrame: (CGRect) -> Void
 
     var body: some View {
-        Text(message.text)
-            .font(.body)
-            .foregroundStyle(message.isOutgoing ? Color.white : Color.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background {
-                ChatComposerBubbleShape(isOutgoing: message.isOutgoing, tail: showsTail ? 1 : 0)
-                    .fill(message.isOutgoing ? AnyShapeStyle(accent.gradient) : AnyShapeStyle(Color(.secondarySystemBackground)))
-            }
+        ChatComposerBubbleBody(text: message.text, isOutgoing: message.isOutgoing, tail: showsTail ? 1 : 0, accent: accent)
             .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsTail)
-            .frame(maxWidth: 280, alignment: message.isOutgoing ? .trailing : .leading)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { onFrame($0) }
+            .frame(maxWidth: Self.maxWidth, alignment: message.isOutgoing ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: message.isOutgoing ? .trailing : .leading)
             .accessibilityElement(children: .combine)
             .accessibilityLabel((message.isOutgoing ? "You: " : "Them: ") + message.text)
+    }
+}
+
+/// Text + padding + bubble shape. Shared by thread bubbles and the flying
+/// copy so both lay out identically.
+private struct ChatComposerBubbleBody: View {
+    let text: String
+    let isOutgoing: Bool
+    let tail: CGFloat
+    let accent: Color
+
+    var body: some View {
+        Text(text)
+            .font(.body)
+            .foregroundStyle(isOutgoing ? Color.white : Color.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background {
+                ChatComposerBubbleShape(isOutgoing: isOutgoing, tail: tail)
+                    .fill(isOutgoing ? AnyShapeStyle(accent.gradient) : AnyShapeStyle(Color(.secondarySystemBackground)))
+            }
     }
 }
 

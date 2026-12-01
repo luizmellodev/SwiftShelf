@@ -19,20 +19,28 @@ public struct ShrinkingTabBarTab: Identifiable, Hashable {
 
 // MARK: - Container
 
-/// A scrolling screen with a custom bottom tab bar that gets out of the way.
+/// A scrolling screen with a floating Liquid Glass tab bar that gets out of the way.
 ///
-/// Scroll down and the full-width bar condenses into a floating glass capsule:
-/// shorter, labels gone, smaller icons. Scroll up (or reach the top) and it
-/// springs back. Direction is read with `onScrollGeometryChange` and a small
-/// hysteresis threshold measured from the last turning point, so tiny jitters
-/// and the rubber-band bounce at either end never make it flicker.
-/// Tapping the selected tab again scrolls back to the top.
+/// The bar is a glass capsule inset from the screen edges, with a separate glass
+/// circle for search beside it. Scroll down and it minimizes the way iOS 26 does:
+/// the capsule collapses into a small circle holding only the selected tab, labels
+/// gone, while the search circle shrinks to match. Scroll up (or reach the top) and
+/// it springs back out. On iOS 26 both shapes share a `GlassEffectContainer`, so the
+/// glass melts and re-forms as they morph; earlier systems get a material capsule.
+///
+/// Direction is read with `onScrollGeometryChange` and a small hysteresis threshold
+/// measured from the last turning point, so tiny jitters and the rubber-band bounce
+/// at either end never make it flicker. Tapping the selected tab again scrolls to
+/// the top; tapping the minimized circle expands the bar.
 public struct ShrinkingTabBar<Content: View>: View {
     let tabs: [ShrinkingTabBarTab]
     var tint: Color
     var threshold: CGFloat
     var selectionBinding: Binding<Int>?
     var scrollPosition: Binding<ScrollPosition>?
+    var accessorySystemImage: String?
+    var accessoryLabel: String
+    var onAccessory: () -> Void
     let content: (Int) -> Content
 
     @State private var localSelection = 0
@@ -44,12 +52,14 @@ public struct ShrinkingTabBar<Content: View>: View {
     @State private var bounces: [Int: Int] = [:]
     @Namespace private var namespace
 
-    private let fullHeight: CGFloat = 54
-    private let spring = Animation.spring(response: 0.42, dampingFraction: 0.78)
+    private let barHeight: CGFloat = 62
+    private let compactSide: CGFloat = 50
+    private let spring = Animation.spring(response: 0.46, dampingFraction: 0.8)
 
     /// - Parameters:
     ///   - threshold: Points of travel in one direction before the bar changes state.
     ///   - scrollPosition: Optional handle to drive or observe the scroll view.
+    ///   - accessorySystemImage: Symbol for the separate glass circle (search by default). Pass `nil` to hide it.
     ///   - content: The scrolling content for the selected tab index.
     public init(
         tabs: [ShrinkingTabBarTab] = ShrinkingTabBarTab.samples,
@@ -57,6 +67,9 @@ public struct ShrinkingTabBar<Content: View>: View {
         threshold: CGFloat = 28,
         selection: Binding<Int>? = nil,
         scrollPosition: Binding<ScrollPosition>? = nil,
+        accessorySystemImage: String? = "magnifyingglass",
+        accessoryLabel: String = "Search",
+        onAccessory: @escaping () -> Void = {},
         @ViewBuilder content: @escaping (Int) -> Content
     ) {
         precondition(!tabs.isEmpty, "ShrinkingTabBar needs at least one tab.")
@@ -65,18 +78,23 @@ public struct ShrinkingTabBar<Content: View>: View {
         self.threshold = threshold
         self.selectionBinding = selection
         self.scrollPosition = scrollPosition
+        self.accessorySystemImage = accessorySystemImage
+        self.accessoryLabel = accessoryLabel
+        self.onAccessory = onAccessory
         self.content = content
     }
 
     private var selection: Int { selectionBinding?.wrappedValue ?? localSelection }
     private var position: Binding<ScrollPosition> { scrollPosition ?? $localPosition }
+    private var barBottom: CGFloat { max(bottomInset - 12, 14) }
 
     public var body: some View {
         ScrollView {
             content(selection)
         }
         .scrollPosition(position)
-        .contentMargins(.bottom, fullHeight + 12, for: .scrollContent)
+        // Content keeps scrolling under the glass; only the end of the list stops above it.
+        .contentMargins(.bottom, barHeight + 18, for: .scrollContent)
         .onScrollGeometryChange(for: ShrinkingTabBarMetrics.self) { geometry in
             ShrinkingTabBarMetrics(
                 offset: geometry.contentOffset.y + geometry.contentInsets.top,
@@ -125,77 +143,109 @@ public struct ShrinkingTabBar<Content: View>: View {
 
     private var bar: some View {
         let compact = isCompact
-        return HStack(spacing: compact ? 2 : 0) {
-            ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                tabButton(tab, index: index, compact: compact)
+        return ShrinkingTabBarGlassGroup(spacing: 14) {
+            HStack(alignment: .bottom, spacing: 10) {
+                tabCapsule(compact: compact)
+                if let accessorySystemImage {
+                    Spacer(minLength: 0)
+                    accessoryButton(accessorySystemImage, compact: compact)
+                }
             }
         }
-        .padding(.horizontal, compact ? 6 : 10)
-        .padding(.top, compact ? 5 : 6)
-        .padding(.bottom, compact ? 5 : max(bottomInset, 8))
-        .frame(maxWidth: compact ? 240 : .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: compact ? 27 : 0, style: .continuous)
-                .fill(.regularMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: compact ? 27 : 0, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(compact ? 0.08 : 0), lineWidth: 0.5)
-                }
-                .overlay(alignment: .top) {
-                    Divider().opacity(compact ? 0 : 1)
-                }
-                .shadow(color: .black.opacity(compact ? 0.16 : 0), radius: 18, y: 8)
-        }
-        .padding(.bottom, compact ? max(bottomInset - 4, 12) : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, compact ? 22 : 16)
+        .padding(.bottom, barBottom)
         .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// The tabs in one glass capsule. Minimized, only the selected tab survives,
+    /// and the capsule pulls in around it until it is a circle.
+    private func tabCapsule(compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                if !compact || index == selection {
+                    tabButton(tab, index: index, compact: compact)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.5)), removal: .opacity.combined(with: .scale(scale: 0.4))))
+                }
+            }
+        }
+        .padding(compact ? 0 : 4)
+        .frame(maxWidth: compact ? compactSide : .infinity)
+        .frame(height: compact ? compactSide : barHeight)
+        .modifier(ShrinkingTabBarGlass(shape: Capsule(), id: "tabs", namespace: namespace))
     }
 
     private func tabButton(_ tab: ShrinkingTabBarTab, index: Int, compact: Bool) -> some View {
         let selected = selection == index
-        return Button { select(index) } label: {
-            VStack(spacing: 3) {
+        return Button { select(index, compact: compact) } label: {
+            VStack(spacing: 2) {
                 Image(systemName: tab.systemImage)
                     .symbolVariant(selected ? .fill : .none)
-                    .font(.system(size: compact ? 17 : 21, weight: .semibold))
+                    .font(.system(size: compact ? 19 : 20, weight: .medium))
                     .symbolEffect(.bounce.down, value: bounces[index, default: 0])
-                    .frame(height: compact ? 22 : 26)
-                    .overlay(alignment: .topTrailing) {
-                        if let badge = tab.badge, badge > 0 {
-                            Text(badge > 99 ? "99+" : "\(badge)")
-                                .font(.system(size: compact ? 9 : 10, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 4.5)
-                                .frame(minWidth: compact ? 15 : 17, minHeight: compact ? 15 : 17)
-                                .background(Capsule().fill(Color.red))
-                                .offset(x: compact ? 9 : 11, y: compact ? -5 : -6)
-                        }
-                    }
+                    .frame(height: 26)
+                    .overlay(alignment: .topTrailing) { badge(tab.badge, compact: compact) }
                 if !compact {
                     Text(tab.title)
                         .font(.system(size: 10, weight: .semibold))
-                        .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .top)))
+                        .lineLimit(1)
+                        .transition(.opacity.combined(with: .scale(scale: 0.5, anchor: .top)))
                 }
             }
-            .foregroundStyle(selected ? tint : Color.secondary)
-            .frame(maxWidth: .infinity)
-            .frame(height: compact ? 44 : fullHeight - 6)
+            .foregroundStyle(selected ? tint : Color.primary)
+            .frame(maxWidth: compact ? compactSide : .infinity)
+            .frame(height: compact ? compactSide : barHeight - 8)
             .background {
-                if selected {
+                // The selection pill slides between tabs; minimized, the circle itself is the selection.
+                if selected && !compact {
                     Capsule()
-                        .fill(tint.opacity(0.13))
-                        .padding(.horizontal, compact ? 0 : 10)
+                        .fill(Color.primary.opacity(0.08))
                         .matchedGeometryEffect(id: "selection", in: namespace)
                 }
             }
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.badge.map { "\(tab.title), \($0) new" } ?? tab.title)
+        .accessibilityHint(compact ? "Shows all tabs" : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func select(_ index: Int) {
+    @ViewBuilder
+    private func badge(_ value: Int?, compact: Bool) -> some View {
+        if let value, value > 0, !compact {
+            Text(value > 99 ? "99+" : "\(value)")
+                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 4.5)
+                .frame(minWidth: 17, minHeight: 17)
+                .background(Capsule().fill(Color.red))
+                .offset(x: 11, y: -5)
+                .transition(.scale.combined(with: .opacity))
+        }
+    }
+
+    private func accessoryButton(_ symbol: String, compact: Bool) -> some View {
+        let side = compact ? compactSide : barHeight
+        return Button(action: onAccessory) {
+            Image(systemName: symbol)
+                .font(.system(size: compact ? 18 : 20, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: side, height: side)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .modifier(ShrinkingTabBarGlass(shape: Circle(), id: "accessory", namespace: namespace))
+        .accessibilityLabel(accessoryLabel)
+    }
+
+    private func select(_ index: Int, compact: Bool) {
         bounces[index, default: 0] += 1
+        if compact {
+            // The minimized circle opens the bar back up instead of switching.
+            setCompact(false)
+            return
+        }
         if index == selection {
             // Re-tapping the current tab scrolls to the top, like system tab bars.
             withAnimation(.smooth(duration: 0.5)) { position.wrappedValue.scrollTo(edge: .top) }
@@ -203,7 +253,6 @@ public struct ShrinkingTabBar<Content: View>: View {
         }
         withAnimation(spring) {
             if let selectionBinding { selectionBinding.wrappedValue = index } else { localSelection = index }
-            isCompact = false
         }
         position.wrappedValue.scrollTo(edge: .top)
     }
@@ -212,6 +261,49 @@ public struct ShrinkingTabBar<Content: View>: View {
 struct ShrinkingTabBarMetrics: Equatable {
     let offset: CGFloat
     let maxOffset: CGFloat
+}
+
+// MARK: - Glass
+
+/// Real Liquid Glass on iOS 26 (interactive, with a morph ID); a thin material,
+/// hairline and soft shadow before that.
+struct ShrinkingTabBarGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    let id: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content
+                .glassEffect(.regular.interactive(), in: shape)
+                .glassEffectID(id, in: namespace)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.75
+                    )
+                }
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
+        }
+    }
+}
+
+/// Groups glass shapes so they blend and morph together on iOS 26.
+struct ShrinkingTabBarGlassGroup<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+    }
 }
 
 // MARK: - Sample feed
@@ -266,7 +358,7 @@ public struct ShrinkingTabBarPostCard: View {
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.white.opacity(0.9))
             }
-            .frame(height: 190)
+            .frame(height: 220)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .accessibilityHidden(true)
 

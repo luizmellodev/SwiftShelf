@@ -100,6 +100,8 @@ public struct StretchyProfileHeaderPost: Identifiable {
 /// up and it collapses into a compact top bar, while the large avatar shrinks
 /// and travels into that bar next to the name — every frame driven directly by
 /// the scroll offset (`onScrollGeometryChange`), so it tracks your finger.
+/// The section tabs scroll with the page until they meet the compact bar,
+/// then stay pinned right below it.
 public struct StretchyProfileHeader<Content: View>: View {
     let profile: StretchyProfileHeaderProfile
     let tabs: [String]
@@ -112,7 +114,11 @@ public struct StretchyProfileHeader<Content: View>: View {
     @State private var isCollapsed = false
     @State private var selectedTab: String
     @State private var isFollowing = false
+    /// Height of the bio block above the tabs, measured so we know when the
+    /// tabs reach the compact bar.
+    @State private var infoHeight: CGFloat = 0
     @Namespace private var tabUnderline
+    @Namespace private var pinnedTabUnderline
 
     private let avatarLarge: CGFloat = 88
     private let avatarSmall: CGFloat = 32
@@ -141,12 +147,20 @@ public struct StretchyProfileHeader<Content: View>: View {
             let cover = coverHeight + topInset
             // Scroll distance over which the cover collapses into the bar.
             let travel = coverHeight - barHeight
+            // The tabs pin once their top edge reaches the bottom of the compact bar.
+            let barBottom = topInset + barHeight
+            let tabsPinned = infoHeight > 0 && cover + infoHeight - offset <= barBottom
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.clear.frame(height: cover)
                     info
-                    tabBar
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { infoHeight = $0 }
+                    // Stays in the layout to keep the content in place; hidden
+                    // while its pinned twin is showing.
+                    tabBar(namespace: tabUnderline)
+                        .opacity(tabsPinned ? 0 : 1)
+                        .allowsHitTesting(!tabsPinned)
                     content(selectedTab)
                 }
             }
@@ -157,7 +171,7 @@ public struct StretchyProfileHeader<Content: View>: View {
                 if collapsed != isCollapsed { isCollapsed = collapsed }
             }
             .overlay(alignment: .top) {
-                header(topInset: topInset, cover: cover, travel: travel)
+                header(topInset: topInset, cover: cover, travel: travel, tabsPinned: tabsPinned)
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -167,7 +181,7 @@ public struct StretchyProfileHeader<Content: View>: View {
 
     // MARK: Header
 
-    private func header(topInset: CGFloat, cover: CGFloat, travel: CGFloat) -> some View {
+    private func header(topInset: CGFloat, cover: CGFloat, travel: CGFloat, tabsPinned: Bool) -> some View {
         let pull = max(-offset, 0)
         let progress = min(max(offset / travel, 0), 1)
         let eased = progress * progress * (3 - 2 * progress)
@@ -184,6 +198,9 @@ public struct StretchyProfileHeader<Content: View>: View {
         )
         // The compact title rises in during the last stretch of the collapse.
         let titleReveal = min(max((progress - 0.7) / 0.3, 0), 1)
+        // The solid compact bar fades in over the last part of the collapse
+        // and is fully opaque once collapsed, so no cover art shows through.
+        let barFill = min(max((progress - 0.55) / 0.45, 0), 1)
 
         return ZStack(alignment: .topLeading) {
             coverArt(pull: pull, progress: progress)
@@ -191,6 +208,18 @@ public struct StretchyProfileHeader<Content: View>: View {
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .allowsHitTesting(false)
+
+            compactBarBackground
+                .frame(height: topInset + barHeight)
+                .frame(maxWidth: .infinity)
+                .opacity(barFill)
+                .allowsHitTesting(false)
+
+            if tabsPinned {
+                tabBar(namespace: pinnedTabUnderline)
+                    .background(Color(.systemBackground))
+                    .offset(y: topInset + barHeight)
+            }
 
             topBar(topInset: topInset, titleReveal: titleReveal, avatarSpace: barAvatarX + avatarSmall / 2)
 
@@ -223,6 +252,18 @@ public struct StretchyProfileHeader<Content: View>: View {
         .scaleEffect(1 + pull / 300, anchor: .bottom)
         .blur(radius: min(pull / 14, 10) + max(progress - 0.6, 0) * 25, opaque: true)
         .overlay(Color.black.opacity(0.32 * progress))
+    }
+
+    /// Full-width bar fill that also sits behind the status bar: the cover's
+    /// colors, softened and dimmed, with a hairline at the bottom.
+    private var compactBarBackground: some View {
+        ZStack {
+            LinearGradient(colors: profile.coverColors, startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.white.opacity(0.12)).frame(height: 0.5)
+        }
     }
 
     private func topBar(topInset: CGFloat, titleReveal: CGFloat, avatarSpace: CGFloat) -> some View {
@@ -343,7 +384,7 @@ public struct StretchyProfileHeader<Content: View>: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: isFollowing)
     }
 
-    private var tabBar: some View {
+    private func tabBar(namespace: Namespace.ID) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(tabs, id: \.self) { tab in
@@ -358,7 +399,7 @@ public struct StretchyProfileHeader<Content: View>: View {
                                 if selectedTab == tab {
                                     Capsule()
                                         .fill(Color.accentColor)
-                                        .matchedGeometryEffect(id: "underline", in: tabUnderline)
+                                        .matchedGeometryEffect(id: "underline", in: namespace)
                                 }
                             }
                             .frame(width: 44, height: 3)

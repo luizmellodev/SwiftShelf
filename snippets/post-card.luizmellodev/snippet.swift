@@ -60,8 +60,8 @@ public struct PostCardPost: Identifiable {
 
 // MARK: - Card
 
-/// A social post card: swipe through the photos (page dots and a "2/3" badge
-/// follow along), double-tap a photo for the big heart pop that also fills the
+/// A social post card: swipe through the photos (page dots on the photo and a
+/// "2/3" badge follow along), double-tap a photo for the big heart pop that also fills the
 /// like button, and watch the like count and "Liked by" row roll over.
 public struct PostCard: View {
     let post: PostCardPost
@@ -167,6 +167,13 @@ public struct PostCard: View {
             PostCardHeartPop(trigger: popCount, accent: accent)
                 .allowsHitTesting(false)
         }
+        // Page dots float over the photo's bottom edge, apart from the action icons.
+        .overlay(alignment: .bottom) {
+            if post.slides.count > 1 {
+                PostCardPageDots(count: post.slides.count, current: currentPage)
+                    .padding(.bottom, 12)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if post.slides.count > 1 {
                 Text("\(currentPage + 1)/\(post.slides.count)")
@@ -192,10 +199,11 @@ public struct PostCard: View {
             Button(action: toggleLike) {
                 HStack(spacing: 6) {
                     Image(systemName: liked ? "heart.fill" : "heart")
-                        .font(.system(size: 23, weight: .medium))
+                        .font(Self.iconFont)
                         .foregroundStyle(liked ? accent : .primary)
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffect(.bounce, value: liked)
+                        .frame(width: Self.iconBox, height: Self.iconBox)
                     Text(likeCount.formatted())
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
@@ -207,10 +215,12 @@ public struct PostCard: View {
 
             Button(action: onComment) {
                 HStack(spacing: 6) {
-                    Image(systemName: "bubble.right")
-                        .font(.system(size: 21, weight: .medium))
+                    Image(systemName: "message")
+                        .font(Self.iconFont)
+                        .frame(width: Self.iconBox, height: Self.iconBox)
                     Text(post.comments.formatted())
                         .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
                 }
             }
             .accessibilityLabel("Comments")
@@ -218,7 +228,8 @@ public struct PostCard: View {
 
             Button {} label: {
                 Image(systemName: "paperplane")
-                    .font(.system(size: 21, weight: .medium))
+                    .font(Self.iconFont)
+                    .frame(width: Self.iconBox, height: Self.iconBox)
             }
             .accessibilityLabel("Share")
 
@@ -229,7 +240,8 @@ public struct PostCard: View {
                 onSave(saved)
             } label: {
                 Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                    .font(.system(size: 21, weight: .medium))
+                    .font(Self.iconFont)
+                    .frame(width: Self.iconBox, height: Self.iconBox)
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: saved)
             }
@@ -239,13 +251,12 @@ public struct PostCard: View {
         .buttonStyle(.plain)
         .padding(.horizontal, 14)
         .frame(height: 50)
-        .overlay {
-            if post.slides.count > 1 {
-                PostCardPageDots(count: post.slides.count, current: currentPage, accent: accent)
-                    .offset(x: 30)
-            }
-        }
     }
+
+    /// One size and weight for every action icon, each in the same square box,
+    /// so outline and filled symbols line up and never shift the row.
+    private static let iconFont = Font.system(size: 22, weight: .regular)
+    private static let iconBox: CGFloat = 28
 
     // MARK: Details
 
@@ -409,21 +420,23 @@ private struct PostCardSlideView: View {
     }
 }
 
-/// Instagram-style dots: the current one is accent-colored and a touch larger.
+/// Page dots on a small dark pill over the photo: the current dot is solid
+/// white and stretches into a short capsule, the others are dimmed.
 private struct PostCardPageDots: View {
     let count: Int
     let current: Int
-    let accent: Color
 
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<count, id: \.self) { i in
-                Circle()
-                    .fill(i == current ? accent : Color(.systemGray3))
-                    .frame(width: 6, height: 6)
-                    .scaleEffect(i == current ? 1.25 : 1)
+                Capsule()
+                    .fill(.white.opacity(i == current ? 1 : 0.5))
+                    .frame(width: i == current ? 14 : 6, height: 6)
             }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.black.opacity(0.3), in: Capsule())
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: current)
         .accessibilityElement()
         .accessibilityLabel("Photo \(current + 1) of \(count)")

@@ -13,6 +13,8 @@ export interface Snippet {
   code: string
   hasVideo?: boolean
   videoUrl?: string
+  /** True for 30 days after the meta.yml `added` date. */
+  isNew?: boolean
 }
 
 export async function getSnippets(): Promise<Snippet[]> {
@@ -48,6 +50,7 @@ export async function getSnippets(): Promise<Snippet[]> {
         'github-username': string
         description: string
         tags: string[]
+        added?: string | Date
       }
 
       const code = fs.readFileSync(snippetPath, "utf-8")
@@ -69,12 +72,24 @@ export async function getSnippets(): Promise<Snippet[]> {
         code,
         hasVideo,
         videoUrl: hasVideo ? `/snippets/${folder}/demo.mp4` : undefined,
+        isNew: isRecent(meta.added),
       })
     }
 
-    return snippets
+    // New snippets first; the sort is stable, so folder order holds within each group.
+    return snippets.sort((a, b) => Number(!!b.isNew) - Number(!!a.isNew))
   } catch (error) {
     console.error("Error reading snippets:", error)
     return []
   }
+}
+
+const NEW_WINDOW_DAYS = 30
+
+/** Whether a meta.yml `added` date (YAML may parse it as a Date) falls within the "New" window. */
+function isRecent(added?: string | Date): boolean {
+  if (!added) return false
+  const time = new Date(added).getTime()
+  if (Number.isNaN(time)) return false
+  return Date.now() - time < NEW_WINDOW_DAYS * 24 * 60 * 60 * 1000
 }

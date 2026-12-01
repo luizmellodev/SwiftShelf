@@ -44,8 +44,10 @@ public struct MusicPlayerTabBarTab: Identifiable, Hashable {
 
 // MARK: - Shell
 
-/// A music-app shell: your tab content, a custom tab bar with a sliding selection
-/// pill, and a mini player docked above it.
+/// A music-app shell in the iOS 26 Liquid Glass style: your tab content, a floating
+/// glass tab bar capsule with a sliding selection pill, and a glass mini player
+/// capsule floating just above it. Content scrolls underneath and shows through.
+/// On iOS 18-25 the glass falls back to a thin material with a hairline and shadow.
 ///
 /// Tapping the mini player grows it into a full-screen player inside the same
 /// view tree (no sheet): every frame is interpolated between the mini layout and
@@ -74,8 +76,9 @@ public struct MusicPlayerTabBar<Content: View>: View {
     @State private var insets = EdgeInsets()
     @Namespace private var tabNamespace
 
-    private let miniHeight: CGFloat = 64
-    private let barContentHeight: CGFloat = 54
+    private let miniHeight: CGFloat = 56
+    private let barHeight: CGFloat = 62
+    private let sideInset: CGFloat = 16
     private let dismissThreshold: CGFloat = 130
     private let expandSpring = Animation.spring(response: 0.52, dampingFraction: 0.86)
 
@@ -85,7 +88,7 @@ public struct MusicPlayerTabBar<Content: View>: View {
     public init(
         tabs: [MusicPlayerTabBarTab] = MusicPlayerTabBarTab.samples,
         tracks: [MusicPlayerTabBarTrack] = MusicPlayerTabBarTrack.samples,
-        tint: Color = Color(red: 0.98, green: 0.26, blue: 0.38),
+        tint: Color = Color(red: 0.0, green: 0.6, blue: 0.62),
         isExpanded: Binding<Bool>? = nil,
         @ViewBuilder content: @escaping (Int) -> Content
     ) {
@@ -107,15 +110,19 @@ public struct MusicPlayerTabBar<Content: View>: View {
             .overlay {
                 GeometryReader { geo in
                     let l = layout(in: geo.size)
+                    let M = MusicPlayerTabBarMath.self
                     ZStack(alignment: .topLeading) {
                         content(selectedTab)
                             .frame(width: geo.size.width, height: geo.size.height)
                             .safeAreaPadding(.top, insets.top)
-                            .safeAreaPadding(.bottom, l.tabHeight + miniHeight + 16)
+                            // Content scrolls under the glass, but its end stops above the mini player.
+                            .safeAreaPadding(.bottom, geo.size.height - l.mini.minY + 8)
 
-                        tabBar(height: l.tabHeight)
-                            .frame(width: geo.size.width)
-                            .offset(y: geo.size.height - l.tabHeight + l.tabHeight * l.progress)
+                        // The bar sinks away as the player takes over the screen.
+                        tabBar()
+                            .frame(width: l.tabBar.width)
+                            .offset(x: l.tabBar.minX, y: M.mix(l.tabBar.minY, geo.size.height + 10, l.progress))
+                            .opacity(Double(1 - l.progress * 0.6))
 
                         player(l, size: geo.size)
                     }
@@ -135,8 +142,10 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
     /// Every rect of the morph, interpolated by `progress` (0 = mini, 1 = full).
     private func layout(in size: CGSize) -> MusicPlayerTabBarLayout {
-        let tabHeight = barContentHeight + max(insets.bottom, 10)
-        let mini = CGRect(x: 10, y: size.height - tabHeight - miniHeight - 8, width: size.width - 20, height: miniHeight)
+        // Both capsules float inset from the edges, the bar just above the home indicator.
+        let barBottom = max(insets.bottom - 12, 14)
+        let tabBar = CGRect(x: sideInset, y: size.height - barBottom - barHeight, width: size.width - sideInset * 2, height: barHeight)
+        let mini = CGRect(x: sideInset, y: tabBar.minY - 8 - miniHeight, width: tabBar.width, height: miniHeight)
         let full = CGRect(origin: .zero, size: size)
         // Dragging by `mini.minY` points takes the player all the way home, so its top edge tracks the finger.
         let travel = max(mini.minY, 1)
@@ -147,18 +156,18 @@ public struct MusicPlayerTabBar<Content: View>: View {
         // Paused artwork steps back a little, like a record lifting off.
         let inset = isPlaying ? 0 : slotSide * 0.09
         let bigArt = slot.insetBy(dx: inset, dy: inset)
-        let miniArt = CGRect(x: mini.minX + 9, y: mini.minY + 9, width: miniHeight - 18, height: miniHeight - 18)
+        let miniArt = CGRect(x: mini.minX + 8, y: mini.minY + 8, width: miniHeight - 16, height: miniHeight - 16)
 
         let M = MusicPlayerTabBarMath.self
-        let radius = drag > 0 ? M.mix(14, 38, progress) : M.mix(14, 0, progress)
+        let radius = drag > 0 ? M.mix(miniHeight / 2, 44, progress) : M.mix(miniHeight / 2, 0, progress)
         return MusicPlayerTabBarLayout(
             mini: mini,
             slot: slot,
             container: M.mix(mini, full, progress),
             art: M.mix(miniArt, bigArt, progress),
-            artRadius: M.mix(7, 16, progress),
+            artRadius: M.mix(10, 16, progress),
             radius: radius,
-            tabHeight: tabHeight,
+            tabBar: tabBar,
             progress: progress
         )
     }
@@ -169,23 +178,20 @@ public struct MusicPlayerTabBar<Content: View>: View {
         let dragFade = 1 - min(max(drag, 0) / 260, 1)
 
         return ZStack(alignment: .topLeading) {
-            // Surface: material tile when docked, artwork-colored backdrop when open.
+            // Surface: a glass capsule when docked, flooding into the artwork's colors when open.
             ZStack {
-                Rectangle().fill(.regularMaterial)
+                Color.clear
+                    .modifier(MusicPlayerTabBarGlass(shape: RoundedRectangle(cornerRadius: l.radius, style: .continuous)))
                     .opacity(isExpanded ? 0 : 1)
                 MusicPlayerTabBarBackdrop(track: track)
+                    .clipShape(RoundedRectangle(cornerRadius: l.radius, style: .continuous))
+                    .shadow(color: .black.opacity(0.25 * (1 - l.progress)), radius: 18, y: 6)
                     .opacity(isExpanded ? 1 : 0)
             }
-            .clipShape(RoundedRectangle(cornerRadius: l.radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: l.radius, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(isExpanded ? 0 : 0.06), lineWidth: 0.5)
-            }
-            .shadow(color: .black.opacity(isExpanded ? 0.25 * (1 - l.progress) : 0.14), radius: 18, y: 6)
             .frame(width: l.container.width, height: l.container.height)
             .offset(x: l.container.minX, y: l.container.minY)
 
-            miniControls(width: l.mini.width)
+            miniControls()
                 .frame(width: l.container.width, height: miniHeight)
                 .offset(x: l.container.minX, y: l.container.minY)
                 .opacity(isExpanded ? 0 : 1)
@@ -231,9 +237,9 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
     // MARK: Mini player
 
-    private func miniControls(width: CGFloat) -> some View {
+    private func miniControls() -> some View {
         HStack(spacing: 12) {
-            Color.clear.frame(width: miniHeight - 18, height: miniHeight - 18)
+            Color.clear.frame(width: miniHeight - 16, height: miniHeight - 16)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
@@ -249,35 +255,35 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
             Button(action: togglePlay) {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                    .font(.title3)
+                    .font(.system(size: 15, weight: .bold))
                     .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 38, height: 38)
+                    .overlay {
+                        // Playback progress as a thin tinted ring around the play button.
+                        Circle().stroke(Color.primary.opacity(0.1), lineWidth: 2.5)
+                            .padding(3)
+                        Circle().trim(from: 0, to: fraction)
+                            .stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .padding(3)
+                    }
             }
             .accessibilityLabel(isPlaying ? "Pause" : "Play")
+            .accessibilityValue("\(Int(fraction * 100)) percent played")
 
             Button(action: next) {
                 Image(systemName: "forward.fill")
-                    .font(.title3)
-                    .frame(width: 36, height: 36)
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 38, height: 38)
             }
             .accessibilityLabel("Next track")
         }
         .buttonStyle(MusicPlayerTabBarPressStyle(highlight: .primary))
         .foregroundStyle(.primary)
-        .padding(.leading, 9)
+        .padding(.leading, 8)
         .padding(.trailing, 10)
         .frame(height: miniHeight)
-        .overlay(alignment: .bottom) {
-            // Progress hairline.
-            Capsule()
-                .fill(Color.primary.opacity(0.1))
-                .overlay(alignment: .leading) {
-                    Capsule().fill(tint).frame(width: (width - 32) * fraction)
-                }
-                .frame(width: width - 32, height: 2)
-                .padding(.bottom, 3)
-        }
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
         .onTapGesture(perform: expand)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Now playing, \(track.title) by \(track.artist)")
@@ -401,43 +407,41 @@ public struct MusicPlayerTabBar<Content: View>: View {
 
     // MARK: Tab bar
 
-    private func tabBar(height: CGFloat) -> some View {
+    /// A floating glass capsule. The selection pill slides between tabs with a spring.
+    private func tabBar() -> some View {
         HStack(spacing: 0) {
             ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
                 let selected = selectedTab == index
                 Button { select(index) } label: {
-                    VStack(spacing: 3) {
+                    VStack(spacing: 2) {
                         Image(systemName: tab.systemImage)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 19, weight: .medium))
                             .symbolEffect(.bounce.down, value: bounces[index, default: 0])
                             .frame(height: 26)
                         Text(tab.title)
                             .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(1)
                     }
-                    .foregroundStyle(selected ? tint : Color.secondary)
+                    .foregroundStyle(selected ? tint : Color.primary)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 48)
+                    .frame(height: barHeight - 8)
                     .background {
                         if selected {
                             Capsule()
-                                .fill(tint.opacity(0.12))
-                                .padding(.horizontal, 8)
+                                .fill(Color.primary.opacity(0.08))
                                 .matchedGeometryEffect(id: "indicator", in: tabNamespace)
                         }
                     }
-                    .contentShape(Rectangle())
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 4)
-        .frame(height: height, alignment: .top)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .padding(4)
+        .frame(height: barHeight)
+        .modifier(MusicPlayerTabBarGlass(shape: Capsule(), interactive: true))
     }
 
     // MARK: Actions
@@ -554,7 +558,7 @@ struct MusicPlayerTabBarLayout {
     let art: CGRect
     let artRadius: CGFloat
     let radius: CGFloat
-    let tabHeight: CGFloat
+    let tabBar: CGRect
     let progress: CGFloat
 }
 
@@ -570,6 +574,29 @@ enum MusicPlayerTabBarMath {
     static func mix(_ a: CGRect, _ b: CGRect, _ t: CGFloat) -> CGRect {
         CGRect(x: mix(a.minX, b.minX, t), y: mix(a.minY, b.minY, t),
                width: mix(a.width, b.width, t), height: mix(a.height, b.height, t))
+    }
+}
+
+/// Real Liquid Glass on iOS 26; a thin material with a hairline and soft shadow before that.
+struct MusicPlayerTabBarGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var interactive = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08)], startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.75
+                    )
+                }
+                .overlay { shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5) }
+                .shadow(color: .black.opacity(0.14), radius: 16, y: 6)
+        }
     }
 }
 

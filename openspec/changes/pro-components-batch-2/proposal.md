@@ -35,7 +35,7 @@ SwiftShelf has 50 snippets. The ones people love are the "wow" pieces that look 
 
 ## Impact
 
-- **Site repo (`SwiftShelf/`, git):** 33 new `snippets/<id>.luizmellodev/` folders, plus an updated `hero-expand-card` snippet and demo. No site code changes are needed, because snippets are discovered from folders at build time.
+- **Site repo (`SwiftShelf/`, git):** 33 new `snippets/<id>.luizmellodev/` folders, plus an updated `hero-expand-card` snippet and demo. Snippets are discovered from folders at build time. One small site change: an optional `added` date in `meta.yml` shows a "New" pill on library cards for 30 days and sorts those snippets first.
 - **Showcase app (`../swiftshelf-app/`, not under git):** new `Snippets/*.swift` files, demo wrappers, and `ShowcaseMenu.swift` categories. These edits sit outside this repo, so they stay local.
 - **Assets:** screenshots must be ≤500KB and videos ≤200KB, ≤5s, ≤500px wide, captured on the dedicated "SwiftShelf Capture" simulator.
 - **Dependencies:** none added. SwiftUI, Swift Charts and PhotosUI are system frameworks.

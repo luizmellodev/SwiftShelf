@@ -52,3 +52,12 @@ Tasks 1.1-1.4 and 9.1-9.3 run in the main session, because they share the one ca
 - [x] 9.1 Capture `screenshot.png` (≤500KB) and `demo.mp4` (≤200KB, ≤5s, ≤500px) for every new component on the "SwiftShelf Capture" simulator. Verify each clip with a frame contact sheet showing the signature interaction (not a blank or static clip).
 - [x] 9.2 Create `snippets/<id>.luizmellodev/` for every new component with `snippet.swift` copied from the app and a `meta.yml` (title, description, tags). Verify `npm run validate` passes with all 33 new folders plus the updated `hero-expand-card`.
 - [x] 9.3 Run `npm run build` in `SwiftShelf/` and verify it succeeds and the new components appear in the library pages locally.
+
+## 10. Revisions from the first look
+
+- [x] 10.1 Stretchy Profile Header: the compact bar fully covers the header art (no art bleeding beside the status bar) and the Posts/Replies tabs pin below the bar instead of sliding under it. Post Card: the page dots no longer collide with the action icons.
+- [x] 10.2 Shrinking Tab Bar and Music Player with Tab Bar: restyled as native Liquid Glass (`glassEffect` on iOS 26 with a material fallback).
+- [x] 10.3 Morphing Bottom Sheet: rebuilt in the Apple Maps style, with a real MapKit map and a native-feeling sheet whose content morphs per detent.
+- [x] 10.4 Chat Composer: the sent bubble keeps its final text size while it travels (no full-width frame that snaps). Now Playing Island: anchored to the real Dynamic Island and expands from it. Custom Pull to Refresh: no overlapping icons, plus a hidden-character style revealed by the pull.
+- [x] 10.5 Rebuild, re-verify in the simulator and recapture media for every revised component; `npm run validate` and `npm run build` pass.
+- [x] 10.6 Add a "New" badge: an optional `added` date in `meta.yml`, shown as a pill next to the title on library cards for 30 days and sorted first. Verify the site builds and the badge appears in the generated pages.

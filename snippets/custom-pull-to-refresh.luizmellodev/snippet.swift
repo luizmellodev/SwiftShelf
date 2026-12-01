@@ -38,18 +38,29 @@ public struct CustomPullToRefreshItem: Identifiable, Equatable {
     ]
 }
 
+/// The look of the `CustomPullToRefresh` indicator.
+public enum CustomPullToRefreshStyle: Hashable, CaseIterable {
+    /// A liquid droplet that stretches and fills, then spins.
+    case spinner
+    /// A little bird hiding behind the list: it peeks up and wakes as you
+    /// pull, flaps while refreshing and hops when done.
+    case character
+}
+
 // MARK: - Custom Pull to Refresh
 
 /// A scroll container with a hand-made pull-to-refresh indicator.
 ///
-/// Overscroll is read with `onScrollGeometryChange`: as you pull, a liquid
-/// droplet stretches and fills in proportion to the distance, and its arrow
-/// flips with a haptic once you pass `threshold`. Releasing past it parks the
-/// indicator, spins it while the async `onRefresh` runs, then shows a check,
-/// plays a success haptic and springs closed.
+/// Overscroll is read with `onScrollGeometryChange`. The indicator lives in
+/// the gap above the content and is clipped to it, and the content is clipped
+/// to its own bounds, so rows animating in never draw over the indicator and
+/// only one indicator is ever visible. Pull past `threshold` (haptic) and
+/// release: the gap is held open while the async `onRefresh` runs, then a
+/// success state plays and it springs closed.
 public struct CustomPullToRefresh<Content: View, Trigger: Equatable>: View {
     var threshold: CGFloat
     var tint: Color
+    var style: CustomPullToRefreshStyle
     var refreshTrigger: Trigger
     let onRefresh: () async -> Void
     let content: Content
@@ -69,18 +80,21 @@ public struct CustomPullToRefresh<Content: View, Trigger: Equatable>: View {
     /// - Parameters:
     ///   - threshold: Pull distance (pt) needed to arm a refresh.
     ///   - tint: Indicator color.
+    ///   - style: `.spinner` (droplet) or `.character` (a bird peeking up).
     ///   - refreshTrigger: Changing this value plays a pull-and-release by
     ///     itself, handy for first-launch hints or demos.
     ///   - onRefresh: Async work to run. The indicator spins until it returns.
     public init(
         threshold: CGFloat = 90,
         tint: Color = .blue,
+        style: CustomPullToRefreshStyle = .spinner,
         refreshTrigger: Trigger,
         onRefresh: @escaping () async -> Void,
         @ViewBuilder content: () -> Content
     ) {
         self.threshold = threshold
         self.tint = tint
+        self.style = style
         self.refreshTrigger = refreshTrigger
         self.onRefresh = onRefresh
         self.content = content()
@@ -96,6 +110,9 @@ public struct CustomPullToRefresh<Content: View, Trigger: Equatable>: View {
     public var body: some View {
         ScrollView {
             content
+                // Rows inserted with a move-from-top transition would
+                // otherwise slide through the gap, over the indicator.
+                .clipped()
                 .padding(.bottom, hold)
                 .offset(y: hold + syntheticPull)
         }
@@ -117,15 +134,26 @@ public struct CustomPullToRefresh<Content: View, Trigger: Equatable>: View {
 
     // MARK: Indicator
 
+    /// Exactly one indicator, sized to the visible gap and clipped to it.
     private var indicatorLayer: some View {
         let visible = max(gap, 0)
         let appear = min(visible / 56, 1)
-        return CustomPullToRefreshIndicator(progress: progress, armed: armed, phase: phase, tint: tint, reduceMotion: reduceMotion)
-            .scaleEffect(0.4 + 0.6 * appear)
-            .opacity(Double(appear))
-            .frame(height: holdHeight)
-            .offset(y: visible / 2 - holdHeight / 2)
-            .allowsHitTesting(false)
+        return Group {
+            switch style {
+            case .spinner:
+                CustomPullToRefreshIndicator(progress: progress, armed: armed, phase: phase, tint: tint, reduceMotion: reduceMotion)
+                    .scaleEffect(0.4 + 0.6 * appear)
+                    .opacity(Double(appear))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .character:
+                // Bottom-aligned: the bird rises from behind the list's top edge.
+                CustomPullToRefreshCharacter(progress: progress, armed: armed, phase: phase, tint: tint, reduceMotion: reduceMotion)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .frame(height: visible)
+        .clipped()
+        .allowsHitTesting(false)
             .accessibilityElement()
             .accessibilityLabel(accessibilityText)
             .accessibilityHidden(phase == .idle && pull == 0)
@@ -183,10 +211,11 @@ extension CustomPullToRefresh where Trigger == Int {
     public init(
         threshold: CGFloat = 90,
         tint: Color = .blue,
+        style: CustomPullToRefreshStyle = .spinner,
         onRefresh: @escaping () async -> Void,
         @ViewBuilder content: () -> Content
     ) {
-        self.init(threshold: threshold, tint: tint, refreshTrigger: 0, onRefresh: onRefresh, content: content)
+        self.init(threshold: threshold, tint: tint, style: style, refreshTrigger: 0, onRefresh: onRefresh, content: content)
     }
 }
 
@@ -232,35 +261,169 @@ struct CustomPullToRefreshIndicator: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: phase)
     }
 
+    /// The only moving mark while refreshing: a white arc inside the droplet
+    /// (the symbol is hidden then, so two "spinners" never stack).
     private var ring: some View {
         TimelineView(.animation(paused: phase != .refreshing || reduceMotion)) { context in
             let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9 * 360
             Circle()
-                .trim(from: 0, to: phase == .refreshing ? 0.7 : (phase == .done ? 1 : 0))
-                .stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .rotationEffect(.degrees(phase == .refreshing ? angle : -90))
-                .frame(width: size + 10, height: size + 10)
+                .trim(from: 0, to: 0.7)
+                .stroke(.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(reduceMotion ? 0 : angle))
+                .frame(width: size - 16, height: size - 16)
         }
-        .overlay {
-            Circle()
-                .stroke(tint.opacity(phase == .idle ? 0 : 0.5), lineWidth: 2.5)
-                .frame(width: size + 10, height: size + 10)
+        .opacity(phase == .refreshing ? 1 : 0)
+        .scaleEffect(phase == .refreshing ? 1 : 0.6)
+    }
+
+    /// Arrow while pulling, check when done; hidden while refreshing.
+    private var symbol: some View {
+        Image(systemName: phase == .done ? "checkmark" : "arrow.down")
+            .font(.system(size: 15, weight: .bold))
+            .foregroundStyle(progress > 0.55 || !isIdle ? Color.white : tint)
+            .rotationEffect(.degrees(armed && isIdle ? 180 : 0))
+            .contentTransition(.symbolEffect(.replace))
+            .opacity(phase == .refreshing ? 0 : 1)
+            .scaleEffect(phase == .refreshing ? 0.5 : 1)
+            .symbolEffect(.bounce, value: phase == .done)
+    }
+}
+
+// MARK: - Character View
+
+/// A round little bird perched behind the list's top edge. Pulling raises it
+/// and opens its eyes; armed, it lifts its wings; refreshing, it bobs and
+/// flaps (with the odd blink); done, it squints happily and hops.
+struct CustomPullToRefreshCharacter: View {
+    let progress: CGFloat
+    let armed: Bool
+    let phase: CustomPullToRefreshPhase
+    let tint: Color
+    let reduceMotion: Bool
+
+    private let size: CGFloat = 46
+
+    var body: some View {
+        TimelineView(.animation(paused: phase != .refreshing || reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let refreshing = phase == .refreshing && !reduceMotion
+            // Eyes: closed (asleep) until ~40% pulled, open by ~80%, with a blink loop while refreshing.
+            let blink = refreshing && t.truncatingRemainder(dividingBy: 1.6) < 0.12
+            let eyesOpen: CGFloat = phase == .idle ? min(max((progress - 0.4) / 0.4, 0), 1) : (blink ? 0 : 1)
+            let flap: Double = refreshing ? sin(t * 22) * 32 : (armed || phase != .idle ? -28 : -8 * Double(progress))
+            let bob: CGFloat = refreshing ? CGFloat(abs(sin(t * 5.5))) * -6 : 0
+            let rise = phase == .idle ? min(progress * 1.1, 1) : 1
+
+            bird(eyesOpen: eyesOpen, flap: flap)
+                .offset(y: bob)
+                // Hidden below the list edge at rest, fully up at the threshold.
+                .offset(y: (1 - rise) * (size + 10))
+                .scaleEffect(armed ? 1.06 : 1, anchor: .bottom)
+        }
+        .padding(.bottom, -3)
+        .animation(.spring(response: 0.3, dampingFraction: 0.5), value: armed)
+        .animation(.spring(response: 0.4, dampingFraction: 0.55), value: phase)
+        .keyframeAnimator(initialValue: CGFloat(0), trigger: phase == .done) { content, hop in
+            content.offset(y: hop)
+        } keyframes: { _ in
+            KeyframeTrack {
+                SpringKeyframe(-14, duration: 0.18)
+                SpringKeyframe(0, duration: 0.3, spring: .bouncy)
+            }
         }
     }
 
-    @ViewBuilder
-    private var symbol: some View {
-        let name: String = switch phase {
-        case .idle: "arrow.down"
-        case .refreshing: "arrow.triangle.2.circlepath"
-        case .done: "checkmark"
+    private func bird(eyesOpen: CGFloat, flap: Double) -> some View {
+        ZStack {
+            // Far wing peeks out on the left, near wing flaps on the right.
+            CustomPullToRefreshWing()
+                .fill(tint.mix(with: .black, by: 0.25))
+                .frame(width: 18, height: 24)
+                .rotationEffect(.degrees(-flap), anchor: .topTrailing)
+                .offset(x: -size * 0.42, y: 2)
+
+            Circle()
+                .fill(LinearGradient(colors: [tint.mix(with: .white, by: 0.15), tint], startPoint: .top, endPoint: .bottom))
+                .frame(width: size, height: size)
+
+            // Belly
+            Ellipse()
+                .fill(.white.opacity(0.9))
+                .frame(width: size * 0.56, height: size * 0.42)
+                .offset(y: size * 0.24)
+
+            CustomPullToRefreshWing()
+                .fill(tint.mix(with: .black, by: 0.12))
+                .frame(width: 18, height: 24)
+                .scaleEffect(x: -1)
+                .rotationEffect(.degrees(flap), anchor: .topLeading)
+                .offset(x: size * 0.42, y: 2)
+
+            // Eyes
+            HStack(spacing: 11) {
+                eye(open: eyesOpen)
+                eye(open: eyesOpen)
+            }
+            .offset(y: -size * 0.1)
+
+            // Beak
+            CustomPullToRefreshBeak()
+                .fill(Color.orange)
+                .frame(width: 10, height: 7)
+                .offset(y: size * 0.04)
+
+            // Tuft
+            Capsule()
+                .fill(tint.mix(with: .black, by: 0.2))
+                .frame(width: 4, height: 10)
+                .rotationEffect(.degrees(18), anchor: .bottom)
+                .offset(x: 2, y: -size * 0.55)
         }
-        Image(systemName: name)
-            .font(.system(size: 15, weight: .bold))
-            .foregroundStyle(progress > 0.55 || !isIdle ? Color.white : tint)
-            .rotationEffect(.degrees(armed ? 180 : 0))
-            .contentTransition(.symbolEffect(.replace))
-            .symbolEffect(.bounce, value: phase == .done)
+        .frame(width: size + 20, height: size + 12)
+        .accessibilityHidden(true)
+    }
+
+    /// Open: a dark oval with a glint. Closed / happy: a thin line or arc.
+    @ViewBuilder
+    private func eye(open: CGFloat) -> some View {
+        if phase == .done {
+            Image(systemName: "chevron.up")
+                .font(.system(size: 7, weight: .black))
+                .foregroundStyle(Color(white: 0.1))
+                .frame(width: 7, height: 8)
+        } else {
+            Capsule()
+                .fill(Color(white: 0.1))
+                .frame(width: 6, height: max(1.6, 8 * open))
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(.white).frame(width: 2, height: 2).offset(x: -1, y: 1).opacity(open > 0.6 ? 1 : 0)
+                }
+                .frame(width: 7, height: 8)
+        }
+    }
+}
+
+/// A teardrop wing hinged at its top corner.
+struct CustomPullToRefreshWing: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.maxY), control: CGPoint(x: rect.minX - rect.width * 0.2, y: rect.minY + rect.height * 0.2))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX, y: rect.midY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// A small downward-pointing beak.
+struct CustomPullToRefreshBeak: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.closeSubpath()
+        return p.strokedPath(StrokeStyle(lineWidth: 1.5, lineJoin: .round)).union(p)
     }
 }
 
@@ -272,7 +435,7 @@ private struct CustomPullToRefreshPreviewScreen: View {
 
     var body: some View {
         NavigationStack {
-            CustomPullToRefresh(tint: .blue) {
+            CustomPullToRefresh(tint: .blue, style: .character) {
                 try? await Task.sleep(for: .seconds(1.4))
                 withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
                     items.insert(contentsOf: pending, at: 0)

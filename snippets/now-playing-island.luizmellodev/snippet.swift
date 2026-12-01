@@ -32,41 +32,54 @@ public struct NowPlayingIslandTrack: Identifiable, Equatable {
 
 // MARK: - Now Playing Island
 
-/// Wraps any screen with a compact black pill near the top that shows what's
-/// playing: tiny artwork and a live waveform. Tap it and it springs open
-/// into a large rounded panel with artwork, title, a scrubber and controls
-/// (the compact content scales and blurs away while the panel content
-/// scales in). Tap anywhere outside to spring it closed.
+/// Wraps a full-screen view with a Live Activity that lives in the Dynamic
+/// Island. The black shape is anchored to the hardware cutout (derived from
+/// the top safe area), so at rest it *is* the island. When playback is
+/// active it widens a little to show tiny artwork on the left and a live
+/// waveform on the right. Tap it and it springs open from that exact spot
+/// into a large rounded panel with artwork, title, a scrubber and controls;
+/// tap anywhere outside to spring it back into the island.
+///
+/// Use it at the root of a screen that reaches the top of the display, and
+/// hide the navigation bar so nothing covers the island.
 public struct NowPlayingIsland<Content: View>: View {
     let track: NowPlayingIslandTrack
     var externalExpanded: Binding<Bool>?
+    var isActive: Bool
     let content: Content
 
     @State private var localExpanded = false
     @State private var isPlaying = true
     @State private var elapsed: TimeInterval
-    @State private var containerWidth: CGFloat = 390
     @State private var clock: Task<Void, Never>?
     @State private var controlTaps = 0
 
-    private let compactSize = CGSize(width: 188, height: 37)
-    private let expandedHeight: CGFloat = 196
+    /// Extra width on each side of the cutout for the compact activity.
+    private let compactSideWidth: CGFloat = 38
+    private let expandedHeight: CGFloat = 206
+    private let expandedMargin: CGFloat = 11
 
-    /// - Parameter isExpanded: Bind it to open or close the island from outside
-    ///   (wrap your change in `withAnimation` to get the spring).
+    /// - Parameters:
+    ///   - isExpanded: Bind it to open or close the island from outside
+    ///     (wrap your change in `withAnimation` to get the spring).
+    ///   - isActive: Whether the compact activity (artwork + waveform) shows.
+    ///     When `false` the shape is just the bare island. Change it inside
+    ///     `withAnimation` to widen or shrink with a spring.
     public init(
         track: NowPlayingIslandTrack = NowPlayingIslandTrack.samples[0],
         isExpanded: Binding<Bool>? = nil,
+        isActive: Bool = true,
         startAt elapsed: TimeInterval = 62,
         @ViewBuilder content: () -> Content
     ) {
         self.track = track
         self.externalExpanded = isExpanded
+        self.isActive = isActive
         self.content = content()
         _elapsed = State(initialValue: elapsed)
     }
 
-    private var expanded: Bool { externalExpanded?.wrappedValue ?? localExpanded }
+    private var expanded: Bool { isActive && (externalExpanded?.wrappedValue ?? localExpanded) }
 
     private func setExpanded(_ value: Bool) {
         let animation: Animation = value
@@ -80,7 +93,6 @@ public struct NowPlayingIsland<Content: View>: View {
     public var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
             .overlay {
                 if expanded {
                     Rectangle()
@@ -92,10 +104,21 @@ public struct NowPlayingIsland<Content: View>: View {
                         .accessibilityAddTraits(.isButton)
                 }
             }
-            .overlay(alignment: .top) { island.padding(.top, 8) }
+            .overlay {
+                // Reads the top safe area from a reader that extends past it,
+                // then pins the island to the hardware cutout.
+                GeometryReader { proxy in
+                    let cutout = NowPlayingIslandCutout(topInset: proxy.safeAreaInsets.top)
+                    island(cutout: cutout, containerWidth: proxy.size.width)
+                        .padding(.top, cutout.top)
+                        .frame(width: proxy.size.width, alignment: .top)
+                }
+                .ignoresSafeArea(edges: .top)
+            }
             .sensoryFeedback(trigger: expanded) { _, new in
                 new ? .impact(weight: .medium) : .impact(weight: .light)
             }
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: isActive) { _, new in new }
             .sensoryFeedback(.selection, trigger: controlTaps)
             .onAppear(perform: startClock)
             .onDisappear { clock?.cancel() }
@@ -103,17 +126,20 @@ public struct NowPlayingIsland<Content: View>: View {
 
     // MARK: Island
 
-    private var expandedWidth: CGFloat { max(containerWidth - 20, compactSize.width) }
+    private func island(cutout: NowPlayingIslandCutout, containerWidth: CGFloat) -> some View {
+        let expandedWidth = max(containerWidth - expandedMargin * 2, cutout.size.width)
+        let width = expanded ? expandedWidth : cutout.size.width + (isActive ? compactSideWidth * 2 : 0)
+        let height = expanded ? expandedHeight : cutout.size.height
+        let shape = RoundedRectangle(cornerRadius: expanded ? 44 : cutout.size.height / 2, style: .continuous)
 
-    private var island: some View {
-        let shape = RoundedRectangle(cornerRadius: expanded ? 44 : compactSize.height / 2, style: .continuous)
         return ZStack {
             shape.fill(.black)
 
             compactContent
-                .opacity(expanded ? 0 : 1)
-                .scaleEffect(expanded ? 1.5 : 1)
-                .blur(radius: expanded ? 6 : 0)
+                .frame(width: cutout.size.width + compactSideWidth * 2)
+                .opacity(isActive && !expanded ? 1 : 0)
+                .scaleEffect(expanded ? 1.4 : (isActive ? 1 : 0.6))
+                .blur(radius: isActive && !expanded ? 0 : 6)
 
             expandedContent
                 .frame(width: expandedWidth, height: expandedHeight)
@@ -122,20 +148,21 @@ public struct NowPlayingIsland<Content: View>: View {
                 .blur(radius: expanded ? 0 : 10)
                 .allowsHitTesting(expanded)
         }
-        .frame(width: expanded ? expandedWidth : compactSize.width,
-               height: expanded ? expandedHeight : compactSize.height)
+        .frame(width: width, height: height)
         .clipShape(shape)
         .shadow(color: .black.opacity(expanded ? 0.3 : 0), radius: 24, y: 12)
         .contentShape(shape)
-        .onTapGesture { if !expanded { setExpanded(true) } }
+        .onTapGesture { if isActive && !expanded { setExpanded(true) } }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: expanded ? .contain : .ignore)
+        .accessibilityHidden(!isActive)
         .accessibilityLabel(expanded ? "Now playing" : "Now playing, \(track.title) by \(track.artist)")
         .accessibilityHint(expanded ? "" : "Expands the player")
         .accessibilityAddTraits(expanded ? [] : .isButton)
         .accessibilityAction(.escape) { setExpanded(false) }
     }
 
+    /// Artwork and waveform sit in the side regions, clear of the cutout.
     private var compactContent: some View {
         HStack {
             NowPlayingIslandArtwork(track: track, size: 23, radius: 6)
@@ -172,7 +199,8 @@ public struct NowPlayingIsland<Content: View>: View {
             }
         }
         .padding(.horizontal, 24)
-        .padding(.vertical, 20)
+        .padding(.top, 26)
+        .padding(.bottom, 18)
     }
 
     private var scrubber: some View {
@@ -244,6 +272,26 @@ public struct NowPlayingIsland<Content: View>: View {
     }
 }
 
+// MARK: - Cutout
+
+/// Where the hardware Dynamic Island sits, derived from the top safe area.
+/// Island devices report a top inset of 59-62pt; the cutout is ~126x37pt,
+/// centered, vertically centered in the status bar band (top ≈ 11pt).
+/// Devices without an island get a pill just below the status bar.
+struct NowPlayingIslandCutout {
+    let size: CGSize
+    let top: CGFloat
+
+    init(topInset: CGFloat) {
+        size = CGSize(width: 126, height: 37)
+        if topInset >= 51 {
+            top = max(8, ((topInset - size.height) / 2).rounded())
+        } else {
+            top = max(topInset, 20) + 6
+        }
+    }
+}
+
 // MARK: - Pieces
 
 private struct NowPlayingIslandArtwork: View {
@@ -298,4 +346,5 @@ private struct NowPlayingIslandWaveform: View {
             Label("Note \(i + 1)", systemImage: "doc.text")
         }
     }
+    .toolbar(.hidden, for: .navigationBar)
 }

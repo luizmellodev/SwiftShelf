@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import Link from "next/link"
 import { ArrowRight, Github } from "lucide-react"
 import { loadSnippets } from "@/lib/snippets-loader"
@@ -6,6 +7,13 @@ import { SiteFooter } from "@/components/site/site-footer"
 import { HeroBackground } from "@/components/home/hero-background"
 import { NumberTicker } from "@/components/home/number-ticker"
 import { DemoMarquee, type MarqueeItem } from "@/components/home/demo-marquee"
+import { JsonLd } from "@/components/json-ld"
+import { GITHUB_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site"
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { type: "website", siteName: SITE_NAME, url: "/", title: "SwiftShelf · Free SwiftUI components", description: SITE_DESCRIPTION },
+}
 
 export default async function Home() {
   const snippets = await loadSnippets()
@@ -43,8 +51,38 @@ export default async function Home() {
     },
   ]
 
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        name: SITE_NAME,
+        url: SITE_URL,
+        description: SITE_DESCRIPTION,
+        sameAs: [GITHUB_URL],
+      },
+      {
+        "@type": "CollectionPage",
+        name: "Free SwiftUI components",
+        url: SITE_URL,
+        isAccessibleForFree: true,
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: snippets.length,
+          itemListElement: snippets.map((s, i) => ({
+            "@type": "ListItem",
+            position: i + 1,
+            name: s.title,
+            url: `${SITE_URL}/snippet/${s.id}`,
+          })),
+        },
+      },
+    ],
+  }
+
   return (
     <>
+      <JsonLd data={structuredData} />
       <SiteHeader />
       <main className="relative overflow-hidden">
         <section className="relative isolate pb-16 md:pb-24">

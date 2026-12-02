@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 import { ToastProvider } from "@/components/ui/toast"
 import "./globals.css"
+import { SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_URL } from "@/lib/site"
 
 const inter = Inter({
   subsets: ["latin"],
@@ -10,8 +11,26 @@ const inter = Inter({
 })
 
 export const metadata: Metadata = {
-  title: "SwiftShelf · SwiftUI components",
-  description: "Production-ready SwiftUI components you can copy into Xcode. One file each, Apple frameworks only, every one recorded live.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "SwiftShelf · Free SwiftUI components",
+    template: "%s · SwiftShelf",
+  },
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  applicationName: SITE_NAME,
+  authors: [{ name: "Luiz Mello", url: "https://github.com/luizmellodev" }],
+  creator: "Luiz Mello",
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    title: "SwiftShelf · Free SwiftUI components",
+    description: SITE_DESCRIPTION,
+    locale: "en_US",
+  },
+  // Title and description are left out so Next fills them from each page's openGraph.
+  twitter: { card: "summary_large_image" },
+  robots: { index: true, follow: true },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

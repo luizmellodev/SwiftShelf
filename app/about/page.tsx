@@ -1,8 +1,19 @@
+import type { Metadata } from "next"
+import { BASE_OPEN_GRAPH, DEFAULT_OG_IMAGE } from "@/lib/site"
 import Link from "next/link"
 import { Heart, Code, Rocket, Book, Github, Coffee, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { SiteHeader } from "@/components/site/site-header"
 import { SiteFooter } from "@/components/site/site-footer"
+
+export const metadata: Metadata = {
+  title: "About",
+  description: "Why SwiftShelf exists: a free, open-source shelf of SwiftUI components built by developers, for developers.",
+  alternates: { canonical: "/about" },
+  openGraph: {
+    ...BASE_OPEN_GRAPH, title: "About · SwiftShelf", description: "Why SwiftShelf exists: a free, open-source shelf of SwiftUI components built by developers, for developers.", url: "/about", images: [DEFAULT_OG_IMAGE] },
+}
+
 
 export default function AboutPage() {
   return (

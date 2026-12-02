@@ -6,6 +6,8 @@ import { loadSnippets } from "@/lib/snippets-loader"
 export const alt = "SwiftUI component on SwiftShelf"
 export const size = { width: 1200, height: 630 }
 export const contentType = "image/png"
+/** Only built components get a card; unknown ids 404 like the page itself. */
+export const dynamicParams = false
 
 export async function generateStaticParams() {
   const snippets = await loadSnippets()

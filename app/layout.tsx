@@ -28,11 +28,8 @@ export const metadata: Metadata = {
     description: SITE_DESCRIPTION,
     locale: "en_US",
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "SwiftShelf · Free SwiftUI components",
-    description: SITE_DESCRIPTION,
-  },
+  // Title and description are left out so Next fills them from each page's openGraph.
+  twitter: { card: "summary_large_image" },
   robots: { index: true, follow: true },
   appleWebApp: {
     capable: true,

@@ -25,6 +25,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
     openGraph: {
       type: "article",
       siteName: SITE_NAME,
+      locale: "en_US",
       title: `${snippet.title} · SwiftUI component`,
       description: snippet.description,
       url: path,

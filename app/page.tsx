@@ -8,11 +8,11 @@ import { HeroBackground } from "@/components/home/hero-background"
 import { NumberTicker } from "@/components/home/number-ticker"
 import { DemoMarquee, type MarqueeItem } from "@/components/home/demo-marquee"
 import { JsonLd } from "@/components/json-ld"
-import { GITHUB_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site"
+import { BASE_OPEN_GRAPH, GITHUB_URL, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site"
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
-  openGraph: { type: "website", siteName: SITE_NAME, url: "/", title: "SwiftShelf · Free SwiftUI components", description: SITE_DESCRIPTION },
+  openGraph: { ...BASE_OPEN_GRAPH, url: "/", title: "SwiftShelf · Free SwiftUI components", description: SITE_DESCRIPTION },
 }
 
 export default async function Home() {

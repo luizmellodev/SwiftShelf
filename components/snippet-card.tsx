@@ -45,6 +45,7 @@ export function SnippetCard({ snippet }: SnippetCardProps) {
       <div className="px-0.5 pt-3">
         <h3 className="text-[15px] font-semibold leading-snug tracking-tight transition-colors group-hover:text-swift">
           {snippet.title}
+          {snippet.isNew && <span className="ml-1.5 inline-block rounded-full bg-swift/15 px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-swift">New</span>}
         </h3>
         <p className="mt-1 line-clamp-2 text-[13px] leading-snug text-muted-foreground">{snippet.description}</p>
         <p className="mt-2 truncate font-mono text-[11px] text-muted-foreground/70">

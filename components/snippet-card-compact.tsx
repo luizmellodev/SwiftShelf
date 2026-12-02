@@ -52,6 +52,7 @@ export function SnippetCardCompact({ snippet }: SnippetCardCompactProps) {
 
       <h3 className="mt-2 line-clamp-1 px-0.5 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
         {snippet.title}
+        {snippet.isNew && <span className="ml-1.5 inline-block rounded-full bg-swift/15 px-1.5 py-px align-middle text-[10px] font-semibold uppercase tracking-wide text-swift">New</span>}
       </h3>
     </Link>
   )

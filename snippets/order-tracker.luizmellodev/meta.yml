@@ -1,0 +1,9 @@
+title: "Order Tracker"
+description: "A delivery tracker with a shape-drawn city map where the route line draws itself and a courier marker rides along it. The step list fills its rail as statuses advance and the ETA rolls down with numericText."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - timeline
+  - progress
+  - animation
+added: "2026-12-01"

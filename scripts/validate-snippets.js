@@ -6,7 +6,15 @@ const yaml = require('js-yaml');
 const { execSync } = require('child_process');
 const { ALLOWED_TAGS, isAllowedTag, getSuggestedTags } = require('../lib/allowed-tags.js');
 
+const MAX_SCREENSHOT_BYTES = 500 * 1024;
+
 function validateImage(imagePath) {
+  // File size is checked first so the limit holds even without ImageMagick.
+  const bytes = fs.statSync(imagePath).size;
+  const sizeKB = Math.round(bytes / 1024);
+  if (bytes > MAX_SCREENSHOT_BYTES) {
+    return { isValid: false, error: `Screenshot is ${sizeKB}KB (max 500KB)` };
+  }
   try {
     try {
       execSync('identify -version', { stdio: 'ignore' });
@@ -55,13 +63,6 @@ function validateImage(imagePath) {
     
     if (height < minHeight || height > maxHeight) {
       warnings.push(`Height ${height}px is not ideal (recommended: 1000-3000px)`);
-    }
-
-    const stats = fs.statSync(imagePath);
-    const sizeKB = Math.round(stats.size / 1024);
-    
-    if (stats.size > 512000) {
-      errors.push(`File size ${sizeKB}KB exceeds limit (max 500KB)`);
     }
 
     return {
@@ -159,6 +160,12 @@ function validateSnippet(snippetPath, snippetDir) {
       }
     }
     
+    // Snippets that declare an `added` date (everything since the New badge) must ship a demo clip.
+    if (meta.added && !fs.existsSync(path.join(snippetPath, 'demo.mp4'))) {
+      console.log(`❌ Missing required file: demo.mp4 (required for snippets with an 'added' date)`);
+      isValid = false;
+    }
+
     if (meta['github-username'] && meta['github-username'] !== username) {
       console.log(`❌ github-username '${meta['github-username']}' in meta.yml doesn't match folder username '${username}'`);
       isValid = false;

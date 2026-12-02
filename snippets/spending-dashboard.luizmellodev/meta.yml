@@ -1,0 +1,9 @@
+title: "Spending Dashboard"
+description: "A weekly spending summary built with Swift Charts: a donut of categories with the total in the center and a stacked daily bar chart below. Tap or drag a sector and it swells out while the others dim and the headline rolls to that category's amount; pick a day for a rule and a callout."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - chart
+  - stat
+  - interactive
+added: "2026-12-01"

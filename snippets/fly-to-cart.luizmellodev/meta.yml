@@ -1,0 +1,9 @@
+title: "Fly to Cart"
+description: "A product grid where tapping add sends a copy of the product artwork along a curved arc that shrinks into the cart icon. The bag bounces, its badge rolls up with numericText and a haptic lands with it."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - animation
+  - badge
+  - interaction
+added: "2026-12-01"

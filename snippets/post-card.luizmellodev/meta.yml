@@ -1,0 +1,9 @@
+title: "Post Card"
+description: "A social post card with a swipeable photo carousel, page dots, animated counters, save and a live \"Liked by\" row. Double-tap the photo for a big heart pop that fills the like button."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - card
+  - carousel
+  - interaction
+added: "2026-12-01"

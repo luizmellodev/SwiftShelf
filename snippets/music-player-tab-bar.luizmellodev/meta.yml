@@ -1,0 +1,9 @@
+title: "Music Player with Tab Bar"
+description: "A music-app shell with a Liquid Glass tab bar and mini player: scroll down and the bar minimizes to a circle while the mini player docks inline beside it, Apple Music style. Tap the mini player and the artwork grows continuously into a full-screen player; drag down to shrink it back."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - player
+  - tab
+  - transition
+added: "2026-12-01"

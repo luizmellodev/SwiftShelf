@@ -1,0 +1,9 @@
+title: "Morphing Bottom Sheet"
+description: "A custom draggable sheet over a map with peek, half and full heights and velocity-aware snapping. Its content morphs as it crosses each height: a compact row, swipeable cards, then a full list."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - sheet
+  - gesture
+  - animation
+added: "2026-12-01"

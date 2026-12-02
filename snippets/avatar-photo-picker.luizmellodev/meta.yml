@@ -1,0 +1,9 @@
+title: "Avatar Photo Picker"
+description: "A large profile avatar with a camera badge that opens the system photo picker and falls back to a gradient monogram. The new photo is revealed by an iris growing out of the badge, then an upload ring traces the avatar and resolves into a checkmark with a success haptic."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - avatar
+  - picker
+  - profile
+added: "2026-12-01"

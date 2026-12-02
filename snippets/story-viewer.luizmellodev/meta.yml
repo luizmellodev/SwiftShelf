@@ -1,0 +1,9 @@
+title: "Story Viewer"
+description: "An Instagram-style stories experience. Tapping an avatar zooms the full-screen viewer out of it using the native iOS 18 zoom transition. Swiping between people turns a 3D cube, tapping steps through frames, holding pauses, and swiping down shrinks the viewer back into the avatar of whoever you were watching. Includes segmented progress bars, a Ken Burns drift, likes and watched rings."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - transition
+  - gallery
+  - gesture
+added: "2026-12-01"

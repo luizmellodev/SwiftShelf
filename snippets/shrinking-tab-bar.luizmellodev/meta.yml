@@ -1,0 +1,9 @@
+title: "Shrinking Tab Bar"
+description: "A floating Liquid Glass tab bar that shrinks in place as you scroll down, getting shorter and narrower with labels folding away, while every tab stays tappable. It tracks the scroll continuously, grows back as you scroll up and springs to the nearest size when the scroll settles."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - tab
+  - navigation
+  - animation
+added: "2026-12-01"

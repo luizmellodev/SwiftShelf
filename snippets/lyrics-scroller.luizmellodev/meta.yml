@@ -1,0 +1,9 @@
+title: "Lyrics Scroller"
+description: "Time-synced lyrics over a drifting mesh gradient, with the current line filling word by word while other lines dim and blur by distance. As playback advances the list springs each new line into a fixed focus position, and tapping any line seeks to it."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - audio
+  - player
+  - animation
+added: "2026-12-01"

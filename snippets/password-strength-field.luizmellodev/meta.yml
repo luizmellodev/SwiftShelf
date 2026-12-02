@@ -1,0 +1,9 @@
+title: "Password Strength Field"
+description: "A secure field with a show/hide eye toggle, a segmented strength meter that grows and recolors as you type, and a label that morphs from Weak to Strong. Each rule in the checklist pops to a checkmark with a haptic the moment it is met."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - field
+  - meter
+  - auth
+added: "2026-12-01"

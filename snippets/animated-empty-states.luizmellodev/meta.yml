@@ -1,0 +1,9 @@
+title: "Animated Empty States"
+description: "A reusable empty state with three presets (No results, Offline, Inbox zero), each with a looping illustration layered from SF Symbols: a sweeping magnifier, pulsing Wi-Fi waves, a looping paper plane. Switching presets blurs the artwork across and morphs the copy, and the loops pause under Reduce Motion."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - empty
+  - animation
+  - state
+added: "2026-12-01"

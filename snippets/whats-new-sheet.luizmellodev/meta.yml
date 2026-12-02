@@ -1,0 +1,9 @@
+title: "What's New Sheet"
+description: "An Apple-style What's New sheet for app updates, with an app icon that springs in and feature rows that reveal one after another. Each row pops its icon first and slides its text in a beat later, and Continue dismisses the sheet."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - sheet
+  - list
+  - animation
+added: "2026-12-01"

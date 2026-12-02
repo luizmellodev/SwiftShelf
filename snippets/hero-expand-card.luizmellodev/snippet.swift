@@ -59,7 +59,10 @@ public struct HeroExpandCardFeed<Header: View>: View {
     @State private var dragPull: CGFloat = 0
     @State private var scrollOffset: CGFloat = 0
     @State private var detailScroll = ScrollPosition(edge: .top)
-    /// The nav bar hides while a story is open; these keep the feed from jumping when it does.
+    /// The nav bar hides while a story is open. It comes back *before* the close
+    /// animation starts, so the card flies to its final slot and nothing shifts afterwards.
+    @State private var barHidden = false
+    /// While the bar is hidden the feed is padded by the height it gave back, so nothing moves on open.
     @State private var rawTopInset: CGFloat = 0
     @State private var openTopInset: CGFloat = 0
     /// How far the detail is being pulled down, from overscroll or a direct drag.
@@ -99,7 +102,7 @@ public struct HeroExpandCardFeed<Header: View>: View {
         }
         .scrollClipDisabled()
         .scrollDisabled(selectedID != nil)
-        .safeAreaPadding(.top, selectedID == nil ? 0 : max(0, openTopInset - rawTopInset))
+        .safeAreaPadding(.top, barHidden ? max(0, openTopInset - rawTopInset) : 0)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { rawTopInset = $0 }
         .overlay {
             // Full-screen layer that hosts the morphing detail.
@@ -119,7 +122,7 @@ public struct HeroExpandCardFeed<Header: View>: View {
             }
             .ignoresSafeArea()
         }
-        .toolbarVisibility(selectedID == nil ? .automatic : .hidden, for: .navigationBar)
+        .toolbarVisibility(barHidden ? .hidden : .automatic, for: .navigationBar)
         .sensoryFeedback(.impact(weight: .medium), trigger: selectedID)
         .sensoryFeedback(.impact(weight: .light), trigger: pull > dismissThreshold) { _, crossed in crossed }
     }
@@ -193,6 +196,8 @@ public struct HeroExpandCardFeed<Header: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 artwork(item, expanded: expanded)
                     .frame(height: artHeight)
+                    // Rounded on its own too, so while the panel collapses the art reads as the card.
+                    .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(item.paragraphs.enumerated()), id: \.offset) { index, paragraph in
@@ -251,7 +256,9 @@ public struct HeroExpandCardFeed<Header: View>: View {
                 }
         )
         .frame(width: rect.width, height: expanded ? fullHeight : rect.height, alignment: .top)
-        .background(Color(.systemBackground))
+        // The article background fades with the morph, so no white panel trails below
+        // the card while it shrinks home (the panel and the art collapse at different rates).
+        .background(Color(.systemBackground).opacity(showContent ? 1 : 0))
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(alignment: .topTrailing) {
             Button(action: close) {
@@ -286,8 +293,10 @@ public struct HeroExpandCardFeed<Header: View>: View {
         openTopInset = rawTopInset
         // Insert the detail exactly on top of the card first…
         selectedID = item.id
-        // …then morph it out to full screen in the next transaction.
+        // …then morph it out to full screen in the next transaction. The bar hides
+        // in the same spring; the feed shifting under it is covered by the detail.
         DispatchQueue.main.async {
+            barHidden = true
             withAnimation(openSpring) {
                 expanded = true
                 showContent = true
@@ -299,14 +308,20 @@ public struct HeroExpandCardFeed<Header: View>: View {
         guard !isClosing, selectedID != nil else { return }
         isClosing = true
         withAnimation(.easeOut(duration: 0.12)) { showContent = false }
-        withAnimation(closeSpring) {
-            detailScroll.scrollTo(edge: .top)
-            expanded = false
-            scrollPull = 0
-            dragPull = 0
-        } completion: {
-            selectedID = nil
-            isClosing = false
+        // Bring the nav bar back first, while the detail still covers the feed, and let
+        // the feed settle so the card's slot is re-measured in its final position.
+        // (The padding that held the feed still drops at the same moment, behind the detail.)
+        barHidden = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            withAnimation(closeSpring) {
+                detailScroll.scrollTo(edge: .top)
+                expanded = false
+                scrollPull = 0
+                dragPull = 0
+            } completion: {
+                selectedID = nil
+                isClosing = false
+            }
         }
     }
 }

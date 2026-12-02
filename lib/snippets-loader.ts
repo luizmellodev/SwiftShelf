@@ -11,6 +11,8 @@ export interface Snippet {
   code: string
   hasVideo?: boolean
   videoUrl?: string
+  /** True for 30 days after the meta.yml `added` date. */
+  isNew?: boolean
 }
 
 export async function loadSnippets(): Promise<Snippet[]> {

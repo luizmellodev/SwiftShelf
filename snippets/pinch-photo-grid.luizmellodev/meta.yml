@@ -1,0 +1,9 @@
+title: "Pinch Photo Grid"
+description: "A photo library grid where pinching changes the column count continuously from one to six, every tile morphing to its new frame while the photo under your fingers stays put. On release it springs to the nearest count, and tapping a tile opens it with a zoom transition."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - grid
+  - gallery
+  - gesture
+added: "2026-12-01"

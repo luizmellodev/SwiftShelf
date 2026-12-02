@@ -1,0 +1,9 @@
+title: "Mesh Wordmark Intro"
+description: "An intro over a drifting MeshGradient where the wordmark's letters rise in one by one with blur, offset and a haptic tick each. A tagline fades up, then the screen parts like a curtain (or zooms through) to hand off to your app."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - screen
+  - gradient
+  - transition
+added: "2026-12-01"

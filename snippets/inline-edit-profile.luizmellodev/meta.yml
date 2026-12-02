@@ -1,0 +1,9 @@
+title: "Inline Edit Profile"
+description: "Profile rows that morph in place into editable fields when you tap Edit, while the button morphs into a filled Save. Saving morphs the rows back with the new values, a check pulse and a success haptic."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - profile
+  - form
+  - transition
+added: "2026-12-01"

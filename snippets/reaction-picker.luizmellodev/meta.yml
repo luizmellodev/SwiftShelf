@@ -1,0 +1,9 @@
+title: "Reaction Picker"
+description: "Long-press a chat bubble to pop a reaction bar over a blurred backdrop, then slide across it: the reaction under your finger magnifies with a selection haptic. Release and it flies onto the message as a badge."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - interaction
+  - gesture
+  - overlay
+added: "2026-12-01"

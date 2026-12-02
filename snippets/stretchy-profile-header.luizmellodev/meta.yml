@@ -1,0 +1,9 @@
+title: "Stretchy Profile Header"
+description: "A full profile screen whose cover stretches and blurs when pulled down and collapses into a compact top bar on scroll. The large avatar shrinks and travels into the bar beside the name, driven frame by frame by the scroll offset."
+author: "Luiz Mello"
+github-username: "luizmellodev"
+tags:
+  - header
+  - profile
+  - animation
+added: "2026-12-01"

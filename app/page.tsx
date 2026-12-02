@@ -57,11 +57,11 @@ export default async function Home() {
             </p>
 
             <h1 className="animate-fade-in-up animation-delay-200 max-w-4xl text-balance text-[2.4rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
-              Ship beautiful iOS apps <span className="text-muted-foreground">in record time.</span>
+              Ship beautiful iOS apps, <span className="text-muted-foreground">one file at a time.</span>
             </h1>
 
             <p className="animate-fade-in-up animation-delay-400 mt-5 max-w-xl text-pretty text-[15px] leading-relaxed text-muted-foreground sm:mt-6 sm:text-lg">
-              {snippets.length} SwiftUI components you copy as one file. No packages, no setup. Every demo below is the real code running.
+              {snippets.length} SwiftUI components to paste straight into your project. No packages, no setup. Every demo below is the real code running.
             </p>
 
             <div className="animate-fade-in-up animation-delay-600 mt-7 flex w-full max-w-sm items-center justify-center gap-2.5 sm:w-auto sm:max-w-none sm:gap-3">

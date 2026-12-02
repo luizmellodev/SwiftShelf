@@ -11,8 +11,9 @@ const MAX_SCREENSHOT_BYTES = 500 * 1024;
 function validateImage(imagePath) {
   // File size is checked first so the limit holds even without ImageMagick.
   const bytes = fs.statSync(imagePath).size;
+  const sizeKB = Math.round(bytes / 1024);
   if (bytes > MAX_SCREENSHOT_BYTES) {
-    return { isValid: false, error: `Screenshot is ${Math.round(bytes / 1024)}KB (max 500KB)` };
+    return { isValid: false, error: `Screenshot is ${sizeKB}KB (max 500KB)` };
   }
   try {
     try {

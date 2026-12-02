@@ -43,8 +43,8 @@ public struct MorphingLoginCredentials: Equatable, Sendable {
 
     /// Realistic sample accounts for previews and demos.
     public static let samples: [MorphingLoginCredentials] = [
-        .init(mode: .logIn, name: "", email: "maya.chen@hey.com", password: "sunset-harbor-42"),
-        .init(mode: .signUp, name: "Maya Chen", email: "maya.chen@hey.com", password: "sunset-harbor-42"),
+        .init(mode: .logIn, name: "", email: "maya@example.com", password: "example-pass-1"),
+        .init(mode: .signUp, name: "Maya Chen", email: "maya@example.com", password: "example-pass-1"),
     ]
 }
 

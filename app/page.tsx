@@ -4,20 +4,8 @@ import { loadSnippets } from "@/lib/snippets-loader"
 import { SiteHeader } from "@/components/site/site-header"
 import { SiteFooter } from "@/components/site/site-footer"
 import { HeroBackground } from "@/components/home/hero-background"
-import { HeroShowcase } from "@/components/home/hero-showcase"
 import { NumberTicker } from "@/components/home/number-ticker"
 import { DemoMarquee, type MarqueeItem } from "@/components/home/demo-marquee"
-
-const FEATURED = [
-  "border-beam",
-  "bank-card-flip",
-  "gooey-tab-bar",
-  "magnetic-dock",
-  "liquid-switch",
-  "island-toast",
-  "flip-clock",
-  "hero-expand-card",
-]
 
 export default async function Home() {
   const snippets = await loadSnippets()
@@ -26,9 +14,6 @@ export default async function Home() {
     .filter((s) => s.hasVideo && s.videoUrl)
     .map((s) => ({ id: s.id, title: s.title, videoUrl: s.videoUrl!, screenshot: s.screenshot }))
 
-  const featured = FEATURED.map((slug) => demos.find((d) => d.id.split(".")[0] === slug)).filter(
-    (d): d is MarqueeItem => Boolean(d),
-  )
   // Interleave so neighbouring tiles in each row don't come from the same alphabetical cluster.
   const marquee = [...demos.filter((_, i) => i % 2 === 0), ...demos.filter((_, i) => i % 2 === 1)]
 
@@ -62,85 +47,59 @@ export default async function Home() {
     <>
       <SiteHeader />
       <main className="relative overflow-hidden">
-        <section className="relative isolate">
+        <section className="relative isolate pb-16 md:pb-24">
           <HeroBackground />
 
-          <div className="container mx-auto grid gap-10 px-4 pt-10 pb-16 md:grid-cols-[1.15fr_0.85fr] md:grid-rows-[1fr_auto] md:gap-x-8 md:gap-y-0 md:pt-20 md:pb-24 lg:gap-x-16">
-            <div className="text-center md:col-start-1 md:row-start-1 md:self-end md:text-left">
-              <p className="animate-fade-in-up mb-5 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
-                <span className="h-1.5 w-1.5 rounded-full bg-swift" />
-                Open-source SwiftUI library
-              </p>
+          <div className="container mx-auto flex flex-col items-center px-4 pt-14 text-center md:pt-24">
+            <p className="animate-fade-in-up mb-5 inline-flex items-center gap-2 font-mono text-xs text-muted-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-swift" />
+              Open-source SwiftUI library
+            </p>
 
-              <h1 className="animate-fade-in-up animation-delay-200 text-balance text-[2.4rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
-                SwiftUI components that feel at home{" "}
-                <span className="text-muted-foreground">on iOS.</span>
-              </h1>
+            <h1 className="animate-fade-in-up animation-delay-200 max-w-4xl text-balance text-[2.4rem] font-semibold leading-[1.05] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
+              SwiftUI components that feel at home <span className="text-muted-foreground">on iOS.</span>
+            </h1>
 
-              <p className="animate-fade-in-up animation-delay-400 mx-auto mt-5 max-w-xl text-pretty text-[15px] leading-relaxed sm:mt-6 text-muted-foreground sm:text-lg md:mx-0">
-                A curated collection of production-ready SwiftUI snippets built by developers, for developers. Copy,
-                paste, and ship faster. <span className="text-foreground">Simple as that.</span>
-              </p>
+            <p className="animate-fade-in-up animation-delay-400 mt-5 max-w-xl text-pretty text-[15px] leading-relaxed text-muted-foreground sm:mt-6 sm:text-lg">
+              Every component below is recorded live from the simulator. Copy one file, paste, and ship.{" "}
+              <span className="text-foreground">Simple as that.</span>
+            </p>
 
-              <div className="animate-fade-in-up animation-delay-600 mt-7 flex items-center justify-center gap-2.5 sm:gap-3 md:justify-start">
-                <Link
-                  href="/library"
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-foreground px-4 text-sm font-medium text-background transition-transform hover:scale-[1.03] active:scale-[0.98] sm:flex-none sm:px-6"
-                >
-                  Browse library <ArrowRight className="h-4 w-4" />
-                </Link>
-                <a
-                  href="https://github.com/luizmellodev/swiftshelf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/15 px-4 text-sm font-medium transition-colors hover:border-white/30 hover:bg-white/[0.04] sm:flex-none sm:px-6"
-                >
-                  <Github className="h-4 w-4" /> Star on GitHub
-                </a>
-              </div>
-
-
+            <div className="animate-fade-in-up animation-delay-600 mt-7 flex w-full max-w-sm items-center justify-center gap-2.5 sm:w-auto sm:max-w-none sm:gap-3">
+              <Link
+                href="/library"
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-foreground px-4 text-sm font-medium text-background transition-transform hover:scale-[1.03] active:scale-[0.98] sm:flex-none sm:px-6"
+              >
+                Browse all {snippets.length} <ArrowRight className="h-4 w-4" />
+              </Link>
+              <a
+                href="https://github.com/luizmellodev/swiftshelf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-white/15 px-4 text-sm font-medium transition-colors hover:border-white/30 hover:bg-white/[0.04] sm:flex-none sm:px-6"
+              >
+                <Github className="h-4 w-4" /> Star on GitHub
+              </a>
             </div>
 
-            <div className="animate-fade-in-up animation-delay-400 md:col-start-2 md:row-span-2 md:row-start-1 md:self-center">
-              <HeroShowcase items={featured} />
-            </div>
-
-            <dl className="animate-fade-in-up animation-delay-1000 mx-auto flex w-full md:col-start-1 md:row-start-2 md:mt-12 md:self-start max-w-md justify-center gap-8 border-t border-white/[0.08] pt-6 sm:gap-12 md:mx-0 md:justify-start">
+            <dl className="animate-fade-in-up animation-delay-600 mt-8 flex flex-wrap items-baseline justify-center gap-x-5 gap-y-2 font-mono text-[11px] text-muted-foreground sm:gap-10">
               {stats.map((stat, i) => (
-                <div key={stat.label} className="flex flex-col">
-                  <dd className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                <div key={stat.label} className="flex items-baseline gap-1.5">
+                  <dd className="font-sans text-base font-semibold tracking-tight text-foreground sm:text-lg">
                     {stat.static ? stat.value : <NumberTicker value={stat.value} delay={900 + i * 150} />}
                   </dd>
-                  <dt className="order-last mt-1 font-mono text-[11px] text-muted-foreground">{stat.label}</dt>
+                  <dt className="order-last whitespace-nowrap">{stat.label}</dt>
                 </div>
               ))}
             </dl>
           </div>
-        </section>
 
-        {marquee.length > 0 && (
-          <section aria-labelledby="demos-heading" className="relative border-t border-white/[0.06] py-16 md:py-24">
-            <div className="container mx-auto mb-10 flex flex-col gap-3 px-4 md:flex-row md:items-end md:justify-between">
-              <div>
-                <h2 id="demos-heading" className="text-3xl font-semibold tracking-tight md:text-4xl">
-                  Every component, recorded live.
-                </h2>
-                <p className="mt-2 max-w-lg text-muted-foreground">
-                  No mockups, no stills. What you see is the code running. Tap one to grab it.
-                </p>
-              </div>
-              <Link
-                href="/library"
-                className="group inline-flex items-center gap-1 text-sm font-medium text-swift hover:underline"
-              >
-                See all {snippets.length}
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-              </Link>
+          {marquee.length > 0 && (
+            <div aria-label="Live component demos" className="animate-fade-in-up animation-delay-1000 mt-12 md:mt-16">
+              <DemoMarquee items={marquee} />
             </div>
-            <DemoMarquee items={marquee} />
-          </section>
-        )}
+          )}
+        </section>
 
         <section className="border-t border-white/[0.06] py-16 md:py-24">
           <div className="container mx-auto px-4">
